@@ -21,6 +21,8 @@ const resolve = menuIdentityResolver(directory, label => {
   return match ? {canonical_name: match} : undefined;
 }, model.enriched);
 const cases = [
+  ['OFFER BUY 2 Mr. Birch Platinum Jesus', 'OFFER BUY 2 Mr. Birch Platinum Jesus', 'Verist Fields', 'Preroll', 1.75, 'Platinum Jesus', 'Verist Fields'],
+  ['BUY 3 Mr. Birch Platinum Jesus', 'BUY 3 Mr. Birch Platinum Jesus', 'Verist Fields', 'Preroll', 1.75, 'Platinum Jesus', 'Verist Fields'],
   ['Campfire Cannabis Runtz | 3.5g | 19.40%', 'Runtz | 3.5g | 19.40%', 'Campfire Cannabis', 'Flower', 3.5, 'Runtz', 'Campfire Cannabis'],
   ['Campfire Cannabis Fight Club | 3.5g | 20.32%', 'Fight Club | 3.5g | 20.32%', 'Campfire Cannabis', 'Flower', 3.5, 'Fight Club', 'Campfire Cannabis'],
   ...['Cap Junky', 'Mac Stomper', "Mike's Strawberry Lemonade"].map(strain =>
@@ -96,7 +98,7 @@ test('the confirmed Good Green listing separates Hybrid from its parent company'
   const [confirmed, other] = catalog.map(model.enriched);
   assert.deepEqual([confirmed.displayStrain, confirmed.displayBrand, confirmed.strain_type,
     confirmed.parent_company, confirmed.displayType, confirmed.pack.total, confirmed.pack.count, confirmed.price,
-    confirmed.product_name], ['Hybrid', 'Good Green', 'Hybrid', 'Leafline', 'Preroll', 1, 2, 17, productName]);
+    confirmed.product_name], ['Hybrid', 'Good Greens', 'Hybrid', 'Leafline', 'Preroll', 1, 2, 17, productName]);
   assert.equal(model.groupOffers([confirmed])[0].strain, 'Hybrid');
   assert.equal(confirmed.brand_family, 'Good Greens');
   assert.equal(other.reviewed_identity, undefined);
