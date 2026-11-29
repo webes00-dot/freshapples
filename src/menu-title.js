@@ -29,7 +29,7 @@ const menuBrandNames = {
   'MNL': 'MN Loon',
   'Dope Cannabis': "D'Ope",
   'Green Box': 'Green Box',
-  'Good Green': 'Good Green',
+  'Good Green': 'Good Greens',
   'Leaf Line': 'Leaf Line',
   'Moonlight': 'Moonlight',
   'MoonWake Junction': 'Verist Fields',
@@ -205,7 +205,7 @@ export function menuIdentityResolver(directory, findStrain, existingIdentity) {
       || (/^by\s+/i.test(priorName) && edgeBrand(priorName.replace(/^by\s+/i, ''), index, 'start')?.brand === parsed.brand));
     const hasResidue = (parsed.brand && [edgeBrand(priorName, index, 'start'), edgeBrand(priorName, index, 'end')]
       .some(match => match?.brand === parsed.brand))
-      || formNoise.test(priorName) || unsafeHeading(priorName) || stickLine.test(priorName) || packSuffix.test(priorName)
+      || promotion.test(priorName) || formNoise.test(priorName) || unsafeHeading(priorName) || stickLine.test(priorName) || packSuffix.test(priorName)
       || /^(?:thc$|cannabis(?:\s+(?:co|company))?\b)/i.test(priorName)
       || /\s\d+\.\d+$/.test(priorName) || blend.test(priorName) || hasFlowerSize || hasPrerollLabel
       || (parsedStrain && parsed.brand && priorKey.endsWith(' ' + normalize(parsed.strain)));
@@ -214,7 +214,7 @@ export function menuIdentityResolver(directory, findStrain, existingIdentity) {
     const brandOnly = strain === 'Strain not specified';
     const named = Boolean(parsedStrain);
     const corrected = normalize(parsed.strain) === priorKey || normalize(strain) === priorKey || explicitBlend || brandOnly || hasFlowerSize || hasPrerollLabel
-      || (hasResidue && (named || hasTitleSize || unsafeHeading(priorName) || stickLine.test(priorName) || packSuffix.test(priorName)
+      || (hasResidue && (named || promotion.test(priorName) || hasTitleSize || unsafeHeading(priorName) || stickLine.test(priorName) || packSuffix.test(priorName)
         || /^(?:vapes?|concentrates?)$/.test(category) || offer.product_name?.includes('|')));
     if (!corrected || (master && normalize(master.canonical_name) !== normalize(strain) && !hasResidue)) return null;
     if (strain === priorName && normalize(strain) === normalize(offer.strain)
