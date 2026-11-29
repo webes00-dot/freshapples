@@ -33,7 +33,9 @@ REVIEW_REASONS = ("scanner_new_entity", "scanner_identity_uncertain", "scanner_r
                   "scanner_single_source", "scanner_reclassified")
 STRAIN_CATEGORIES = {"flower", "preroll", "pre roll", "infused preroll", "infused pre roll",
                      "concentrate", "concentrates"}
-DETAIL = re.compile(r"(?i)^(?:\d+(?:\.\d+)?\s*(?:g(?:rams?)?|mg|%|pk|ct)|(?:indica|sativa|hybrid)(?:\s+dominant)?|(?:deli|prepackaged|premium)\s+flower)$")
+DETAIL = re.compile(r"(?i)^(?:(?:\d*\.)?\d+\s*g(?:rams?)?(?:\s+pre[- ]?rolls?)?|"
+                    r"\d+(?:\.\d+)?\s*(?:mg|%|pk|ct)|(?:indica|sativa|hybrid)(?:\s+dominant)?|"
+                    r"(?:deli|prepackaged|premium)\s+flower)$")
 FORMAT = re.compile(r"(?i)\b(?:pre[ -]?rolls?|disposable|cartridge|distillate|"
                     r"rosin|resin|deli|small buds|smalls|shake|popcorn|pack|flower|"
                     r"blends?|infused|live|sale|cart|limited release|sample|grams?|pre[ -]?packaged|"
@@ -45,6 +47,8 @@ PACKAGE_SUFFIX = re.compile(r"(?i)\s+\d+(?:\.\d+)?\s*(?:g(?:rams?)?|mg|%|ct|pk)$
 TITLE_RULES = {name: re.compile(pattern, re.I) for name, pattern in json.loads(
     (ROOT.parent / "src" / "menu-title-rules.json").read_text(encoding="utf-8")
 ).items()}
+STRAIN_ALIASES = json.loads((ROOT.parent / "src" / "menu-strain-aliases.json").read_text(encoding="utf-8"))
+PREROLL_SUFFIX = re.compile(r"(?:^|[\s–—-]+)" + TITLE_RULES["prerollLine"].pattern + "$", re.I)
 
 
 def key(value):
@@ -274,30 +278,51 @@ class Names:
 
 
 def strain_name(title, brand, category=""):
-    fields = re.split(r"\s*\|\s*|\s+[-–—]\s+", TITLE_RULES["promotion"].sub("", title.strip()))
+    fields = TITLE_RULES["fieldSeparator"].split(TITLE_RULES["promotion"].sub("", title.strip()))
+    raw_brand_key = key(brand).replace(" ", "")
+    brand_key = key(canonical_brand(brand)).replace(" ", "")
+
+    def matches_brand(label):
+        label = label.strip(" -–—,")
+        return (key(label).replace(" ", "") == raw_brand_key
+                or ("+" not in label and key(canonical_brand(label)).replace(" ", "") == brand_key))
+
+    is_preroll = "roll" in category
     distinct = []
     for field in fields:
         field = PACKAGE_SUFFIX.sub("", field.strip()).strip(" -–—,")
         field = TITLE_RULES["packSuffix"].sub("", TITLE_RULES["potency"].sub("", field)).strip()
-        if not field or DETAIL.fullmatch(field) or TITLE_RULES["packaging"].fullmatch(field) or key(field) == key(brand):
-            continue
-        # A separately labeled brand is safe to remove. A shared substring is not.
-        if key(brand) and key(field).startswith(key(brand) + " "):
-            words = field.split()
-            for end in range(1, len(words)):
-                if key(" ".join(words[:end])) == key(brand):
-                    field = " ".join(words[end:])
-                    break
-        if "roll" in category:
+        if category == "flower":
+            field = TITLE_RULES["flowerSize"].sub("", field)
+        if category in {"concentrate", "concentrates"}:
+            field = TITLE_RULES["extractDetail"].sub("", field)
+        if is_preroll:
             field = TITLE_RULES["stickLine"].sub("", field)
-        distinct.append(field)
+        words = field.split()
+        while brand_key and words:
+            end = next((i for i in range(len(words), 0, -1)
+                        if matches_brand(" ".join(words[:i]))), None)
+            if end is None:
+                break
+            words = words[end:]
+        if brand_key and words:
+            start = next((i for i in range(len(words)) if matches_brand(" ".join(words[i:]))), None)
+            if start is not None:
+                words = words[:start]
+        field = " ".join(words).strip(" -–—,")
+        if not field or DETAIL.fullmatch(field) or TITLE_RULES["packaging"].fullmatch(field):
+            continue
+        if is_preroll:
+            field = PREROLL_SUFFIX.sub("", TITLE_RULES["stickLine"].sub("", field))
+        if field:
+            distinct.append(field)
     if len(distinct) != 1:
         return ""
     name = distinct[0]
     if (FORMAT.search(name) or PLACEHOLDER.fullmatch(name)
             or re.search(r"\d\s*(?:%|g\b|mg\b|ct\b|p(?:a)?ck\b)|\d\s*[./]\s*\d|[$@!#]|\b(?:THC|CBD)\b", name, re.I)):
         return ""
-    return name
+    return STRAIN_ALIASES.get(key(name), name)
 
 
 def acceptable(label):
@@ -324,6 +349,8 @@ def discover_products(offers, indexes):
             strain = strain_name(explicit_strain, observed_brand, category)
         elif brand and isinstance(title, str) and category in STRAIN_CATEGORIES:
             strain = strain_name(title, observed_brand, category)
+            if indexes["brand"].check(strain) == "current":
+                strain = ""
         evidence = {field: offer.get(field) for field in
                     ("url", "store_id", "retailer", "product_name", "observed_brand",
                      "observed_product_name", "observed_strain", "category", "checked_at")}

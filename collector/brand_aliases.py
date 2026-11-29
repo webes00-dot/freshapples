@@ -19,10 +19,14 @@ def canonical_brand(value):
         return "Native Care"
     if simple in ("northpark", "north park", "northpark cannabis co", "northpark cannabis company", "north park cannabis co", "north park cannabis company"):
         return "Northpark"
+    if simple in ("pot corn", "potcorn"):
+        return "Potcorn"
     if simple in ("smiile", "smile", "smiiles", "smiles"):
         return "SMIILE"
-    if simple in ("sappy pappy", "verist fields"):
+    if simple in ("sappy pappy", "verist", "verist fields"):
         return "Verist Fields"
+    if simple in ("minnygrown", "minny grow", "minny grown"):
+        return "Minny Grown"
     if simple == "unwind cultivation" or simple == "unwind":
         return "Unwind"
     if simple in ("campfire", "campfire cannabis"):
