@@ -3,6 +3,7 @@ import test from 'node:test';
 import model from '../../catalog-model.js';
 import {menuIdentityResolver} from '../../src/menu-title.js';
 import {mergeCatalog} from '../../src/live-catalog.js';
+import reviewedMenuIdentities from '../config/reviewed_menu_identities.json' with { type: 'json' };
 
 const directory = [
   {name: 'Campfire Cannabis', aliases: []},
@@ -78,4 +79,25 @@ test('published scanner offers preserve categories and package weights while cle
       offer.displayType, offer.package_g, offer.product_variant], [title, strain, brand, type, grams, variant]);
   });
   assert.ok(!model.groupOffers(catalog).some(group => /leaf line|strain not specified/i.test(group.strain)));
+});
+
+test('the confirmed Good Green listing separates Hybrid from its parent company', () => {
+  const [host, variant] = Object.keys(reviewedMenuIdentities)[0].split('/');
+  const url = `https://${host}/rec/preroll/pdp/updated-listing-slug/v/${variant}`;
+  const productName = 'leaf line Good Green | Hybrid | 1g | 2 ct';
+  const raw = {id: 'older', store_id: 'store', retailer: 'BlooMN', product_name: productName,
+    strain: productName, brand: 'leaf line', observed_brand: 'leaf line', category: 'Preroll', package_g: 1};
+  const {catalog} = mergeCatalog({brands: [], catalog: [], retailers: []}, {
+    brands: [{canonical_name: 'Good Greens', aliases: 'Good Green'}], retailers: [], strains: [], offers: [
+      {public_json: JSON.stringify(raw), source_url: url, price_cents: 1700},
+      {public_json: JSON.stringify({...raw, id: 'other'}), source_url: url + '-other', price_cents: 1700},
+    ],
+  });
+  const [confirmed, other] = catalog.map(model.enriched);
+  assert.deepEqual([confirmed.displayStrain, confirmed.displayBrand, confirmed.strain_type,
+    confirmed.parent_company, confirmed.displayType, confirmed.pack.total, confirmed.pack.count, confirmed.price,
+    confirmed.product_name], ['Hybrid', 'Good Green', 'Hybrid', 'Leafline', 'Preroll', 1, 2, 17, productName]);
+  assert.equal(model.groupOffers([confirmed])[0].strain, 'Hybrid');
+  assert.equal(confirmed.brand_family, 'Good Greens');
+  assert.equal(other.reviewed_identity, undefined);
 });
