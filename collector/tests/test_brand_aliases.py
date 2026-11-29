@@ -36,6 +36,9 @@ class BrandAliasTests(unittest.TestCase):
         self.assertEqual(canonical_brand("SMIILE"), "SMIILE")
         self.assertEqual(canonical_brand("Sappy Pappy"), "Verist Fields")
         self.assertEqual(canonical_brand("Verist Fields"), "Verist Fields")
+    def test_good_greens(self):
+        for value in ("Good Green", "Good Greens", "GOOD GREEN"):
+            self.assertEqual(canonical_brand(value), "Good Greens")
     def test_other_brands_are_distinct(self):
         self.assertEqual(canonical_brand("Float Cannabis Co."), "Float Cannabis")
         self.assertEqual(canonical_brand("Unbound"), "Unbound")
