@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from discover_entities import Names, discover_products, review, strain_name, target_rows
+from discover_entities import Names, REVIEWED_MENU_IDENTITIES, discover_products, review, strain_name, target_rows
 from flowhub_adapter import extract_cards
 
 
@@ -36,6 +36,19 @@ class EntityDiscoveryTests(unittest.TestCase):
                    "source_method": "flowhub_html_card_review_only", "observed_brand": "leaf line",
                    "observed_product_name": "Good Green | Hybrid | 1g | 2 ct"}]
         self.assertEqual(discover_products(offers, indexes), ([], []))
+
+    def test_confirmed_listing_supersedes_conflicting_scanner_brand(self):
+        domain, variant = next(iter(REVIEWED_MENU_IDENTITIES)).split("/")
+        indexes = {
+            "brand": Names([{"canonical_name": "Good Greens", "aliases": "Good Green"}], []),
+            "strain": Names([], []),
+        }
+        offer = {"url": f"https://{domain}/rec/preroll/pdp/updated-listing-slug/v/{variant}",
+                 "store_id": "store-one", "category": "Preroll",
+                 "source_method": "flowhub_html_card_review_only", "observed_brand": "leaf line",
+                 "observed_product_name": "Good Green | Hybrid | 1g | 2 ct"}
+        _, events = discover_products([offer], indexes)
+        self.assertEqual([event[:3] for event in events], [("strain", "Leaf Line", "scanner_single_source")])
 
     def test_structured_flowhub_identity_is_matched_to_the_exact_card(self):
         variant = {"variant_id": "v1", "brand": "Example Farms", "product_name": "Plum Pie | 3.5g"}

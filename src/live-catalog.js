@@ -1,4 +1,5 @@
 import catalogModel from '../catalog-model.js';
+import reviewedMenuIdentities from '../collector/config/reviewed_menu_identities.json' with { type: 'json' };
 import { menuIdentityResolver } from './menu-title.js';
 
 const normalize = value => String(value ?? '').normalize('NFKD')
@@ -38,6 +39,11 @@ function urlIdentity(value) {
 
 const productPage = url => /\/(products?\/|pdp\/)/i.test(url);
 const reviewed = offer => offer.reviewed_identity || offer.product_family_decision === 'owner_confirmed_exact_listing';
+
+function reviewedMenuIdentity(url) {
+  const match = urlIdentity(url).match(/^([^/]+)\/(?:rec|med)\/[^/]+\/pdp\/[^/]+\/v\/([^/]+)$/i);
+  return match && reviewedMenuIdentities[`${match[1]}/${match[2]}`];
+}
 
 function listingKey(offer) {
   const url = urlIdentity(offer.url);
@@ -197,19 +203,22 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
 
   function enrich(offer) {
     const retailer = catalogRetailers.get(offer.retailer_id);
-    const brand = findBrand(offer.brand_family) || findBrand(offer.brand);
-    const menuIdentity = readMenuIdentity(offer);
+    const reviewedIdentity = reviewedMenuIdentity(offer.url);
+    const brand = findBrand(reviewedIdentity?.brand || offer.brand_family) || findBrand(offer.brand);
+    const menuIdentity = reviewedIdentity || readMenuIdentity(offer);
     const strain = findStrain(menuIdentity?.strain || offer.master_strain || offer.strain);
     const title = normalize(offer.product_name);
     const variant = /\bdeli style flower\b/.test(title) && catalogModel.typeOf(offer) === 'Flower' ? 'Deli Style'
       : /\blive rosin\b/.test(title) && catalogModel.typeOf(offer) === 'Concentrates' ? 'Live Rosin' : '';
     return {
       ...offer,
+      ...(reviewedIdentity ? {reviewed_identity: true} : {}),
       ...values({
         retailer: retailer?.name, address: retailer?.address,
-        master_strain: strain?.canonical_name, strain_type: strain?.classification || strain?.indica_sativa,
+        master_strain: strain?.canonical_name,
+        strain_type: reviewedIdentity?.strain_type || strain?.classification || strain?.indica_sativa,
         brand: menuIdentity?.brand || brand?.canonical_name,
-        brand_family: menuIdentity?.brand || brand?.canonical_name,
+        brand_family: reviewedIdentity && brand ? brand.canonical_name : menuIdentity?.brand || brand?.canonical_name,
         menu_strain: menuIdentity?.strain,
         product_variant: offer.product_variant || variant,
         menu_brand: menuIdentity?.brand || (brand && normalize(offer.brand) !== normalize(brand.canonical_name)

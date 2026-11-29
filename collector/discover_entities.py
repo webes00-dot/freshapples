@@ -25,6 +25,7 @@ SITEMAP = f"https://{HUB}/sitemaps/dispensaries.xml"
 ENTITY_ENDPOINT = "https://mntrees.co/api/internal/scanner-entities"
 SITE_LICENSE = re.compile(r"[A-Z0-9]+-L\d{2}-\d{6}-\d{2}-AUR", re.I)
 FLOWHUB_HOST = re.compile(r"[a-z0-9-]+\.dispensary\.shop")
+FLOWHUB_PRODUCT = re.compile(r"/(?:rec|med)/[^/]+/pdp/[^/]+/v/([^/]+)/?", re.I)
 AGGREGATORS = ("leafly.com", "weedmaps.com", "jointcommerce.com",
                "twincitycannabis.com", HUB, "thcminnesota.com",
                "google.com", "facebook.com", "instagram.com")
@@ -48,6 +49,7 @@ TITLE_RULES = {name: re.compile(pattern, re.I) for name, pattern in json.loads(
     (ROOT.parent / "src" / "menu-title-rules.json").read_text(encoding="utf-8")
 ).items()}
 STRAIN_ALIASES = json.loads((ROOT.parent / "src" / "menu-strain-aliases.json").read_text(encoding="utf-8"))
+REVIEWED_MENU_IDENTITIES = json.loads((ROOT / "config" / "reviewed_menu_identities.json").read_text(encoding="utf-8"))
 PREROLL_SUFFIX = re.compile(r"(?:^|[\s–—-]+)" + TITLE_RULES["prerollLine"].pattern + "$", re.I)
 
 
@@ -345,7 +347,12 @@ def discover_products(offers, indexes):
         title = offer.get("observed_product_name")
         explicit_strain = offer.get("observed_strain")
         strain = ""
-        if isinstance(explicit_strain, str) and explicit_strain:
+        url = urlsplit(offer["url"])
+        product = FLOWHUB_PRODUCT.fullmatch(url.path)
+        reviewed = product and REVIEWED_MENU_IDENTITIES.get(f"{url.hostname}/{product[1]}")
+        if reviewed:
+            brand, strain = reviewed["brand"], reviewed["strain"]
+        elif isinstance(explicit_strain, str) and explicit_strain:
             strain = strain_name(explicit_strain, observed_brand, category)
         elif brand and isinstance(title, str) and category in STRAIN_CATEGORIES:
             strain = strain_name(title, observed_brand, category)
