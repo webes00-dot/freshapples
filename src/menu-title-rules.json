@@ -1,5 +1,5 @@
 {
-  "promotion": "^(?:(?:on sale|offer conditions apply)\\s+)+",
+  "promotion": "^(?:(?:on sale|offer conditions apply|(?:offer\\s+)?buy\\s+\\d+(?![\\d.])|(?:offer\\s+)?bogo)(?:\\s*[:–—-]\\s*|\\s+))+",
   "potency": "(?:^|\\s+)(?:(?:total\\s+)?(?:THC|CBD)\\s*:?\\s*)?\\d+(?:\\.\\d+)?\\s*%$",
   "packaging": "^(?:\\d*\\.?\\d+\\s*g(?:m|rams?)?\\s+)?(?:(?:pre[- ]?loaded\\s+)?chillum|jar|(?:vape\\s+)?cartridge|disposable)(?:\\s+.*)?$",
   "stickLine": "^(?:big|little)\\s+(?:sticks?|stix)\\b\\s*(?:by\\s+)?",
