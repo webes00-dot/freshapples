@@ -15,6 +15,8 @@ def canonical_brand(value):
         return "Campfire Cannabis"
     if simple in ("laketown", "laketown farms", "oma"):
         return "Laketown Farms"
+    if simple in ("good green", "good greens"):
+        return "Good Greens"
     if simple == "native care":
         return "Native Care"
     if simple in ("northpark", "north park", "northpark cannabis co", "northpark cannabis company", "north park cannabis co", "north park cannabis company"):
