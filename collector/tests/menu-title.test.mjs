@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import model from '../../catalog-model.js';
 import {menuIdentityResolver} from '../../src/menu-title.js';
+import {mergeCatalog} from '../../src/live-catalog.js';
 
 const directory = [
   {name: 'Campfire Cannabis', aliases: []},
   {name: 'Float Cannabis', aliases: ['Float']},
-  {name: 'Verist Fields', aliases: ['Mr. Birch', 'Big Dog', 'Big Dogs']},
+  {name: 'Verist Fields', aliases: ['Mr. Birch', 'Big Dog', 'Big Dogs', 'Verist']},
   {name: 'Redwood County Weed Management', aliases: ['RCWM']},
   {name: 'Unbound', aliases: []},
   {name: 'FLÖR', aliases: ['HMP LLC']},
@@ -39,3 +40,42 @@ for (const [title, rawStrain, maker, category, package_g, strain, brand] of case
     assert.deepEqual(result, {strain, brand});
   });
 }
+
+test('published scanner offers preserve categories and package weights while cleaning menu labels', () => {
+  const brands = [
+    ...directory, {name: 'Northpark', aliases: ['North Park']},
+    {name: 'Potcorn', aliases: ['Pot Corn']}, {name: 'Marawanna', aliases: []},
+    {name: 'Good Greens', aliases: ['Good Green']}, {name: 'Minny Grown', aliases: ['MinnyGrown']},
+  ];
+  const fixtures = [
+    ['Pot Corn Potcorn- Gummibears 1/8', 'Potcorn', 'Flower', 3.5, 'Gummibears', 'Potcorn'],
+    ['North Park Fog Dog 1/8', 'Northpark', 'Flower', 3.5, 'Fog Dog', 'Northpark'],
+    ['North Park Fog Dog 1/4', 'Northpark', 'Flower', 7, 'Fog Dog', 'Northpark'],
+    ['North Park Turtle Taffy 1/8th', 'Northpark', 'Flower', 3.5, 'Turtle Taffy', 'Northpark'],
+    ['Marawanna Tropic Fresca- Live Rosin', '', 'Concentrate', 0.5, 'Tropic Fresa', 'Marawanna', 'Live Rosin', 'Concentrates'],
+    ['leaf line Good Green | Hybrid | 1g | 2 ct', 'Good Greens', 'Preroll', 1, 'Strain not specified', 'Leaf Line'],
+    ['leaf line Good Green | Hybrid | 1g | 2 ct', 'leaf line', 'Preroll', 1, 'Strain not specified', 'Leaf Line', undefined, 'Preroll', 'leaf line'],
+    ['ORANGEADE DELI STYLE FLOWER - UNBOUND', 'Unbound', 'Flower', 0.5, 'Orangeade', 'Unbound', 'Deli Style'],
+    ['Minnygrown Minnygrown- BumperOG', 'Minny Grown', 'Flower', 3.5, 'Bumper OG', 'Minny Grown'],
+    ['Little Stick by Verist Fields Double Sour Grape - 0.35g pre-roll - 5 pack', 'Verist Fields', 'Preroll', 1.75, 'Double Sour Grape', 'Verist Fields'],
+    ['Little Stick by Verist Fields Platinum Jesus - 0.35g pre-roll - 5 pack', 'Verist Fields', 'Preroll', 1.75, 'Platinum Jesus', 'Verist Fields'],
+    ['Verist Fields Double Sour Grape Little Stix- Verist', '', 'Preroll', 1.75, 'Double Sour Grape', 'Verist Fields'],
+    ['OFFER CONDITIONS APPLY Verist Fields Valley Frost Little Sticks- Verist', 'Verist Fields', 'Preroll', 1.75, 'Valley Frost', 'Verist Fields'],
+    ['OFFER CONDITIONS APPLY North Park Fog Dog- MinniRolls 10 pack', 'Northpark', 'Preroll', 3.5, 'Fog Dog', 'Northpark'],
+  ];
+  const rows = fixtures.map(([product_name, brand, category, package_g, , , , , observed_brand], i) => ({
+    public_json: JSON.stringify({product_name, brand, category, package_g, observed_brand,
+      strain: product_name.startsWith('ORANGEADE') ? 'Orangeade' : product_name,
+      store_id: 'store', retailer: 'Retailer', id: String(i)}),
+    source_url: `https://example.com/products/offer-${i}`, price_cents: 2000,
+  }));
+  const {catalog} = mergeCatalog({brands, catalog: [], retailers: [], strain_profile_references: {'Bumper OG': {}}},
+    {brands: [], strains: [], retailers: [], offers: rows});
+  catalog.forEach((entry, i) => {
+    const [title, , category, grams, strain, brand, variant, type = category] = fixtures[i];
+    const offer = model.enriched(entry);
+    assert.deepEqual([offer.product_name, offer.displayStrain, offer.displayBrand,
+      offer.displayType, offer.package_g, offer.product_variant], [title, strain, brand, type, grams, variant]);
+  });
+  assert.ok(!model.groupOffers(catalog).some(group => /leaf line|strain not specified/i.test(group.strain)));
+});

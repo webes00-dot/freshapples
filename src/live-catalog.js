@@ -152,7 +152,22 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
   }
 
   const findStrain = directoryIndex(strains, 'canonical_name');
-  const readMenuIdentity = menuIdentityResolver([...catalogBrands.values()], findStrain, catalogModel.enriched);
+  const strainKeys = new Map();
+  const publicStrains = Object.keys(snapshot.strain_profile_references || {}).map(canonical_name => ({canonical_name}));
+  for (const row of [...strains, ...publicStrains]) {
+    const canonical = findStrain(row.canonical_name) || row;
+    const key = normalize(canonical.canonical_name).replaceAll(' ', '');
+    if (!strainKeys.has(key)) strainKeys.set(key, canonical);
+    else if (strainKeys.get(key)?.canonical_name !== canonical.canonical_name) strainKeys.set(key, null);
+  }
+  const findMenuStrain = name => {
+    const exact = findStrain(name);
+    if (exact) return exact;
+    const key = normalize(name);
+    const candidate = strainKeys.get(key.replaceAll(' ', ''));
+    if (candidate && normalize(candidate.canonical_name) !== key) return candidate;
+  };
+  const readMenuIdentity = menuIdentityResolver([...catalogBrands.values()], findMenuStrain, catalogModel.enriched);
   const genetics = new Map();
   for (const entry of snapshot.strain_genetics || []) {
     const key = normalize(entry.strain);
@@ -185,6 +200,9 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
     const brand = findBrand(offer.brand_family) || findBrand(offer.brand);
     const menuIdentity = readMenuIdentity(offer);
     const strain = findStrain(menuIdentity?.strain || offer.master_strain || offer.strain);
+    const title = normalize(offer.product_name);
+    const variant = /\bdeli style flower\b/.test(title) && catalogModel.typeOf(offer) === 'Flower' ? 'Deli Style'
+      : /\blive rosin\b/.test(title) && catalogModel.typeOf(offer) === 'Concentrates' ? 'Live Rosin' : '';
     return {
       ...offer,
       ...values({
@@ -193,6 +211,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
         brand: menuIdentity?.brand || brand?.canonical_name,
         brand_family: menuIdentity?.brand || brand?.canonical_name,
         menu_strain: menuIdentity?.strain,
+        product_variant: offer.product_variant || variant,
         menu_brand: menuIdentity?.brand || (brand && normalize(offer.brand) !== normalize(brand.canonical_name)
           ? brand.canonical_name : ''),
       }),
@@ -221,6 +240,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
       id: offer.id, retailer_id: offer.store_id, retailer: offer.retailer,
       strain: offer.strain || offer.product_name, brand: offer.brand || '',
       product_name: offer.product_name, category: categoryOf(offer), package_g: offer.package_g,
+      observed_brand: offer.observed_brand,
       url: row.source_url, price: row.price_cents / 100, checked_at: row.observed_at,
       source_id: offer.source_id, source_method: offer.source_method, stock_status: 'not_verified',
       availability_status: 'listed', record_status: 'source_observed',

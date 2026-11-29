@@ -14,7 +14,7 @@ ENDPOINT = "https://mntrees.co/api/internal/scanner-offers"
 FIELDS = (
     "id", "retailer", "store_id", "product_name", "strain", "brand", "category",
     "package_g", "url", "source_id", "source_method", "weight_status",
-    "price_selection", "checked_at",
+    "price_selection", "checked_at", "observed_brand",
 )
 
 def publishable_rows(scan, offers):

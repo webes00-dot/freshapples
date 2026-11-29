@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from discover_entities import Names, discover_products, review, target_rows
+from discover_entities import Names, discover_products, review, strain_name, target_rows
 from flowhub_adapter import extract_cards
 
 
@@ -13,6 +13,30 @@ OPERATIONS = json.loads((Path(__file__).resolve().parents[2] / "src" / "scanner-
 
 
 class EntityDiscoveryTests(unittest.TestCase):
+    def test_strain_candidates_exclude_brand_and_package_text(self):
+        for title, brand, category, expected in [
+            ("Pot Corn Potcorn- Gummibears 1/8", "Potcorn", "flower", "Gummibears"),
+            ("North Park Fog Dog 1/4", "Northpark", "flower", "Fog Dog"),
+            ("Turtle Taffy 1/8th", "Northpark", "flower", "Turtle Taffy"),
+            ("Marawanna Tropic Fresca- Live Rosin", "Marawanna", "concentrate", "Tropic Fresa"),
+            ("Little Stick by Verist Fields Platinum Jesus - 0.35g pre-roll - 5 pack", "Verist Fields", "preroll", "Platinum Jesus"),
+            ("Verist Fields Double Sour Grape Little Stix- Verist", "Verist Fields", "preroll", "Double Sour Grape"),
+            ("OFFER CONDITIONS APPLY North Park Fog Dog- MinniRolls 10 pack", "Northpark", "preroll", "Fog Dog"),
+        ]:
+            with self.subTest(title=title):
+                self.assertEqual(strain_name(title, brand, category), expected)
+
+        indexes = {
+            "brand": Names([{"canonical_name": "Good Greens", "aliases": "Good Green"},
+                            {"canonical_name": "Leaf Line", "aliases": ""}], []),
+            "strain": Names([], []),
+        }
+        offers = [{"url": "https://example.dispensary.shop/rec/preroll/pdp/example/v/v1",
+                   "store_id": "store-one", "category": "Preroll",
+                   "source_method": "flowhub_html_card_review_only", "observed_brand": "leaf line",
+                   "observed_product_name": "Good Green | Hybrid | 1g | 2 ct"}]
+        self.assertEqual(discover_products(offers, indexes), ([], []))
+
     def test_structured_flowhub_identity_is_matched_to_the_exact_card(self):
         variant = {"variant_id": "v1", "brand": "Example Farms", "product_name": "Plum Pie | 3.5g"}
         page = '<script>__remixContext.p(' + json.dumps([variant]) + ');</script>'
