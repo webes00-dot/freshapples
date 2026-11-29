@@ -79,3 +79,17 @@ test('published scanner offers preserve categories and package weights while cle
   });
   assert.ok(!model.groupOffers(catalog).some(group => /leaf line|strain not specified/i.test(group.strain)));
 });
+
+test('a product path can resolve older brand-only scanner captures without structured metadata', () => {
+  const resolve = menuIdentityResolver([{name: 'Good Greens', aliases: ['Good Green']}],
+    () => null, model.enriched);
+  const offer = {
+    product_name: 'leaf line Good Green | Hybrid | 1g | 2 ct',
+    category: 'Preroll', package_g: 1,
+    url: 'https://example.dispensary.shop/rec/preroll/pdp/good-green-%7C-hybrid-%7C-1g-%7C-2-ct/v/product',
+  };
+  const expected = {strain: 'Strain not specified', brand: 'Leaf Line'};
+  assert.deepEqual(resolve(offer), expected);
+  assert.deepEqual(resolve({...offer, brand: 'leaf line', url: ''}), expected);
+  assert.notDeepEqual(resolve({...offer, observed_brand: 'Good Green'}), expected);
+});

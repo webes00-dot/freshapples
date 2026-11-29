@@ -96,6 +96,15 @@ function dropObservedPrefix(text, label) {
   return text;
 }
 
+function matchesProductPath(url, title) {
+  try {
+    const slug = new URL(url).pathname.match(/\/pdp\/([^/]+)\/v\//i)?.[1];
+    return Boolean(slug && normalize(decodeURIComponent(slug)) === normalize(title));
+  } catch {
+    return false;
+  }
+}
+
 function readTitle(offer, index, findStrain) {
   const {names} = index;
   const raw = String(offer.product_name || offer.strain || '').trim();
@@ -115,10 +124,14 @@ function readTitle(offer, index, findStrain) {
   const first = fields[0]?.start;
   const productLabel = first && names.get(normalize(first.remaining));
   const observedBrand = names.get(normalize(offer.observed_brand));
-  if (productLabel && productLabel !== first.brand && fields.length > 1
-      && fields.slice(1).every(({part}) => unsafeHeading(part))
-      && (observedBrand === first.brand || (!observedBrand && brand === productLabel))) {
-    return {strain: 'Strain not specified', brand: first.brand};
+  if (productLabel && productLabel !== first.brand && fields.length > 1) {
+    const details = fields.slice(1).map(({part}) => part);
+    if (details.every(unsafeHeading)) {
+      const agreesWithLeadBrand = observedBrand === first.brand || (!observedBrand && (
+        brand === first.brand || brand === productLabel || matchesProductPath(offer.url, [first.remaining, ...details].join(' '))
+      ));
+      if (agreesWithLeadBrand) return {strain: 'Strain not specified', brand: first.brand};
+    }
   }
   brand ||= fields.map(field => field.start || field.end).find(Boolean)?.brand || '';
   const pairedBrand = fields.map(field => field.end)
