@@ -109,3 +109,12 @@ test('the confirmed Good Green listing separates Hybrid from its parent company'
   assert.equal(confirmed.brand_family, 'Good Greens');
   assert.equal(other.reviewed_identity, undefined);
 });
+
+test('Twin Cities Cannabis Green Diesel listing uses cultivar, not package label', () => {
+  const url = 'https://twincitiescannabis.dispensary.shop/rec/flower/pdp/pouch-3.5g-green-diesel/v/111fe423-c359-47e1-b728-71ba093fb4a7';
+  const offer = model.enriched({url, retailer: 'Twin Cities Cannabis', product_name: 'Pouch',
+    strain: 'Pouch', category: 'Flower', package_g: 3.5, price: 28});
+  assert.equal(offer.displayStrain, 'Green Diesel');
+  assert.equal(offer.displayType, 'Flower');
+  assert.equal(offer.pack.total, 3.5);
+});
