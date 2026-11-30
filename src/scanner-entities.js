@@ -1,8 +1,12 @@
 import queries from './scanner-entity-queries.json';
 import { scannerRun } from './scanner-ingest.js';
 
+const READ_ONLY_OPERATIONS = new Set(['retailers', 'brands', 'strains', 'aliases', 'reviews']);
+
 function validOperation(command) {
-  if (!command || typeof command.operation !== 'string' || !Object.hasOwn(queries, command.operation)) return false;
+  if (!command || typeof command.operation !== 'string'
+      || !READ_ONLY_OPERATIONS.has(command.operation)
+      || !Object.hasOwn(queries, command.operation)) return false;
   const { params, operation } = command;
   return Array.isArray(params) && params.length === queries[operation].params
     && params.every(value => value === null || Number.isSafeInteger(value)
@@ -22,7 +26,7 @@ export async function scannerEntities(request, db) {
     return new Response('Invalid entity batch', { status: 400 });
   }
   if (!Array.isArray(commands) || !commands.length || commands.length > 25 || !commands.every(validOperation)) {
-    return new Response('Invalid entity operations', { status: 400 });
+    return new Response('Invalid or write-prohibited entity operations', { status: 403 });
   }
   try {
     const statements = commands.map(({ operation, params }) => {
