@@ -601,7 +601,11 @@ function canonicalBrand(name){
 function isTwinCitiesGreenDiesel(o){
  // Owner-confirmed correction for this exact Twin Cities Cannabis product page.
  // The source labels the package type as "Pouch"; the cultivar is Green Diesel.
- return /^https?:\\/\\/twincitiescannabis\\.dispensary\\.shop\\/rec\\/flower\\/pdp\\/pouch-3\\.5g-green-diesel\\/v\\/111fe423-c359-47e1-b728-71ba093fb4a7(?:[?#].*)?$/i.test(String(o.url||o.source_url||""));
+ try {
+  const url = new URL(String(o.url||o.source_url||""));
+  return url.hostname.toLowerCase()==="twincitiescannabis.dispensary.shop" &&
+    url.pathname.toLowerCase()==="/rec/flower/pdp/pouch-3.5g-green-diesel/v/111fe423-c359-47e1-b728-71ba093fb4a7";
+ } catch { return false; }
 }
 function enriched(o){
  if(isTwinCitiesGreenDiesel(o))return {...o,displayStrain:"Green Diesel",displayType:typeOf(o),pack:packOf(o),
