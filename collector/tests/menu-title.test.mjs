@@ -15,7 +15,7 @@ const directory = [
   {name: 'Purple Prince', aliases: []},
 ];
 const canonical = ['Runtz', 'Fight Club', 'Mac V2', 'Royal Oasis', 'Apple Fritter', 'Cake Mix',
-  'Uptown Tart', 'Mac Stomper', "Mike's Strawberry Lemonade", 'Cap Junky'];
+  'Uptown Tart', 'Mac Stomper', "Mike's Strawberry Lemonade", 'Cap Junky', 'Platinum Jesus'];
 const resolve = menuIdentityResolver(directory, label => {
   const match = canonical.find(name => name.toLowerCase() === String(label ?? '').toLowerCase());
   return match ? {canonical_name: match} : undefined;
@@ -62,6 +62,8 @@ test('published scanner offers preserve categories and package weights while cle
     ['Minnygrown Minnygrown- BumperOG', 'Minny Grown', 'Flower', 3.5, 'Bumper OG', 'Minny Grown'],
     ['Little Stick by Verist Fields Double Sour Grape - 0.35g pre-roll - 5 pack', 'Verist Fields', 'Preroll', 1.75, 'Double Sour Grape', 'Verist Fields'],
     ['Little Stick by Verist Fields Platinum Jesus - 0.35g pre-roll - 5 pack', 'Verist Fields', 'Preroll', 1.75, 'Platinum Jesus', 'Verist Fields'],
+    ['Verist Fields Platinum Jesus 5x0.35g(5pk)', 'Verist Fields', 'Preroll', 1.75, 'Platinum Jesus', 'Verist Fields'],
+    ['Verist Fields Valley Frost 0.35g × 5', 'Verist Fields', 'Preroll', 1.75, 'Valley Frost', 'Verist Fields'],
     ['Verist Fields Double Sour Grape Little Stix- Verist', '', 'Preroll', 1.75, 'Double Sour Grape', 'Verist Fields'],
     ['OFFER CONDITIONS APPLY Verist Fields Valley Frost Little Sticks- Verist', 'Verist Fields', 'Preroll', 1.75, 'Valley Frost', 'Verist Fields'],
     ['OFFER CONDITIONS APPLY North Park Fog Dog- MinniRolls 10 pack', 'Northpark', 'Preroll', 3.5, 'Fog Dog', 'Northpark'],
@@ -80,7 +82,11 @@ test('published scanner offers preserve categories and package weights while cle
     assert.deepEqual([offer.product_name, offer.displayStrain, offer.displayBrand,
       offer.displayType, offer.package_g, offer.product_variant], [title, strain, brand, type, grams, variant]);
   });
-  assert.ok(!model.groupOffers(catalog).some(group => /leaf line|strain not specified/i.test(group.strain)));
+  const groups = model.groupOffers(catalog);
+  assert.ok(!groups.some(group => /leaf line|strain not specified/i.test(group.strain)));
+  assert.deepEqual(groups.filter(group => group.strain.startsWith('Platinum Jesus')).map(group => group.strain), ['Platinum Jesus']);
+  const kodjos = model.enriched(catalog.find(offer => offer.product_name.includes('5x0.35g(5pk)')));
+  assert.deepEqual([kodjos.pack.count, kodjos.pack.per, kodjos.pack.total], [5, 0.35, 1.75]);
 });
 
 test('the confirmed Good Green listing separates Hybrid from its parent company', () => {

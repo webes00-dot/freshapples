@@ -292,8 +292,9 @@ def strain_name(title, brand, category=""):
     is_preroll = "roll" in category
     distinct = []
     for field in fields:
-        field = PACKAGE_SUFFIX.sub("", field.strip()).strip(" -–—,")
-        field = TITLE_RULES["packSuffix"].sub("", TITLE_RULES["potency"].sub("", field)).strip()
+        field = TITLE_RULES["potency"].sub("", field.strip())
+        field = TITLE_RULES["packSuffix"].sub("", field).strip()
+        field = PACKAGE_SUFFIX.sub("", field).strip(" -–—,")
         if category == "flower":
             field = TITLE_RULES["flowerSize"].sub("", field)
         if category in {"concentrate", "concentrates"}:

@@ -20,6 +20,10 @@ class EntityDiscoveryTests(unittest.TestCase):
             ("Turtle Taffy 1/8th", "Northpark", "flower", "Turtle Taffy"),
             ("Marawanna Tropic Fresca- Live Rosin", "Marawanna", "concentrate", "Tropic Fresa"),
             ("Little Stick by Verist Fields Platinum Jesus - 0.35g pre-roll - 5 pack", "Verist Fields", "preroll", "Platinum Jesus"),
+            ("Verist Fields Platinum Jesus 5x0.35g(5pk)", "Verist Fields", "preroll", "Platinum Jesus"),
+            ("Verist Fields Valley Frost 5 x 0.35g", "Verist Fields", "preroll", "Valley Frost"),
+            ("Verist Fields Valley Frost 0.35g × 5", "Verist Fields", "preroll", "Valley Frost"),
+            ("Unbound Mac V2", "Unbound", "flower", "Mac V2"),
             ("Verist Fields Double Sour Grape Little Stix- Verist", "Verist Fields", "preroll", "Double Sour Grape"),
             ("OFFER CONDITIONS APPLY North Park Fog Dog- MinniRolls 10 pack", "Northpark", "preroll", "Fog Dog"),
         ]:

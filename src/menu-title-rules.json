@@ -4,7 +4,7 @@
   "packaging": "^(?:\\d*\\.?\\d+\\s*g(?:m|rams?)?\\s+)?(?:(?:pre[- ]?loaded\\s+)?chillum|jar|(?:vape\\s+)?cartridge|disposable)(?:\\s+.*)?$",
   "stickLine": "^(?:big|little)\\s+(?:sticks?|stix)\\b\\s*(?:by\\s+)?",
   "prerollLine": "\\b(?:(?:big|little)\\s+(?:sticks?|stix)|minn?i[- ]?rolls?)\\b",
-  "packSuffix": "(?:^|\\s+)\\d+\\s*(?:pck|pk|packs?|ct|count)(?:\\s*#\\s*\\d+)?$",
+  "packSuffix": "(?:^|[\\s–—-]+)(?:(?:\\d+\\s*[x×]\\s*\\d*\\.?\\d+\\s*g(?:m|rams?)?|\\d*\\.?\\d+\\s*g(?:m|rams?)?\\s*[x×]\\s*\\d+)(?:\\s*\\(\\s*\\d+\\s*(?:pck|pk|packs?|ct|count)\\s*\\)|\\s+\\d+\\s*(?:pck|pk|packs?|ct|count))?|\\d+\\s*(?:pck|pk|packs?|ct|count)(?:\\s*#\\s*\\d+)?)$",
   "fieldSeparator": "\\s*\\|\\s*|\\s+[-–—]\\s+|[-–—]\\s+(?=(?:cured|live|hash)\\s+(?:resin|rosin)\\b)",
   "flowerSize": "(?:^|\\s+)(?:1\\s*/\\s*(?:8(?:th)?|4(?:th)?|2)|⅛|¼|½)(?:\\s*(?:oz\\.?|ounces?))?$",
   "extractDetail": "(?:^|\\s+)(?:(?:cured|live|hash)\\s+(?:resin|rosin)|distillate)$"
