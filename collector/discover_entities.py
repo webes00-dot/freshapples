@@ -432,7 +432,9 @@ def main():
             pages = []
         commands, events = discover_retailers(current, pages)
         result = save(db, commands, events, dry_run=options.dry_run)
-        if options.targets and not options.dry_run:
+        if options.targets:
+            # Writing the generated target file is local workflow output, not a D1
+            # mutation. Keep this available in dry-run mode so scanning can proceed.
             current = db.query("retailers")
             targets = target_rows(current, rows("menu_targets.csv"))
             options.targets.write_text(json.dumps(targets), encoding="utf-8")
