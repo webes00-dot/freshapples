@@ -28,8 +28,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
       - name: Select fresh scan or archived results
@@ -72,7 +72,7 @@ jobs:
             --output "$RUNNER_TEMP/product-discoveries.json"
       - name: Save entity discovery report
         if: always() && steps.source.outputs.run_id == ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: mntrees-entity-discovery-${{ github.run_id }}
           path: ${{ runner.temp }}/*-discoveries.json
@@ -80,7 +80,7 @@ jobs:
           retention-days: 30
       - name: Archive scan results
         if: always() && steps.source.outputs.run_id == ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: mntrees-scan-${{ github.run_id }}
           path: |
