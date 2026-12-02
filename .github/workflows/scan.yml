@@ -103,3 +103,11 @@ jobs:
               json.dumps(status, indent=2) + "\n"
           )
           PY
+      - name: Archive scan status
+        if: success() && steps.source.outputs.run_id == ''
+        uses: actions/upload-artifact@v6
+        with:
+          name: scan-status
+          path: data/scan-status.json
+          if-no-files-found: error
+          retention-days: 30
