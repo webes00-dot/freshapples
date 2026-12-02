@@ -87,3 +87,19 @@ jobs:
             collector/data/latest_scan.json
             collector/data/candidate_products.json
           retention-days: 30
+      - name: Generate scan status
+        if: success() && steps.source.outputs.run_id == ''
+        run: |
+          python3 - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          status = {
+              "completed_at": datetime.now(timezone.utc).isoformat()
+          }
+
+          Path("data/scan-status.json").write_text(
+              json.dumps(status, indent=2) + "\n"
+          )
+          PY
