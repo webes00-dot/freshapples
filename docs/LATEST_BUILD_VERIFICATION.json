@@ -1,8 +1,8 @@
 {
-  "timestamp_utc": "2026-12-02T23:52:57.921838+00:00",
-  "source_sha": "9f9a140d5908668889517c880b0084d0bffbfc98",
+  "timestamp_utc": "2026-12-03T00:01:39.217269+00:00",
+  "source_sha": "0902fb120f449ab2bbd9bcf907e88e9035de26f8",
   "status": "verified_storefront_build_only",
-  "files": 28,
+  "files": 29,
   "catalog_bytes": 2386598,
   "site_data_bytes": 3320400,
   "admin_portal_and_scanner_consolidated": false,
