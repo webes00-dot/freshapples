@@ -18,6 +18,7 @@ from tymber_adapter import extract_cards
 from brand_aliases import canonical_brand
 from flowhub_adapter import extract_cards as extract_flowhub_cards
 from track_menu_misses import menu_page
+from retailer_closures import is_closed_retailer
 
 ROOT = Path(__file__).resolve().parent
 UTC = dt.timezone.utc
@@ -336,6 +337,7 @@ def run_scan(limit=None, delay=1.5, include_license=None, workers=1, targets_pat
     targets = rows("menu_targets.csv")
     if targets_path and targets_path.exists():
         targets = json.loads(targets_path.read_text(encoding="utf-8"))
+    targets = [target for target in targets if not is_closed_retailer(target["license"])]
     extra_categories = rows("menu_categories.csv")
     if limit is not None:
         chosen = targets[:limit]

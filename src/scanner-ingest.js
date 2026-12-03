@@ -1,3 +1,5 @@
+import { retailerClosure } from './retailer-closures.js';
+
 const KNOWN_RETAILER = `EXISTS (
     SELECT 1 FROM retailers r
     WHERE json_extract(j.value, '$.store_id') IN (r.source_key, r.license_id)
@@ -143,7 +145,8 @@ export async function ingestScannerOffers(request, db) {
       || new Set(rows.map(row => row.id)).size !== rows.length) {
     return new Response('Invalid scan batch', {status: 400});
   }
-  const batch = JSON.stringify(rows);
+  const active = rows.filter(row => !retailerClosure(row));
+  const batch = JSON.stringify(active);
   const [offers, observations, unmapped, additions] = await db.batch([
     db.prepare(UPSERT).bind(batch),
     db.prepare(HISTORY).bind(batch, runId),
@@ -153,6 +156,7 @@ export async function ingestScannerOffers(request, db) {
   return Response.json({
     listings_written: offers.meta.changes,
     listings_added: additions.results[0].count,
+    closed_listings_skipped: rows.length - active.length,
     price_observations: observations.meta.changes,
     unmapped_listings: unmapped.results[0].count,
   });

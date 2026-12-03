@@ -19,7 +19,7 @@ function showEmbeddedAddress(store){
 function showOverviewMap(){if(embeddedMap)embeddedMap.remove();if(map){map.closePopup();setTimeout(()=>map.invalidateSize(),50)}}
 const products=s=>s==='confirmed_product_menu';
 const hasMenu=s=>products(s)||['confirmed_store_menu','menu_link_prior_audit','official_menu_page_product_extraction_pending','spreadsheet_active_url_unverified','third_party_priced_menu_observed'].includes(s);
-const menuLabel=s=>products(s)?'Priced menu identified':hasMenu(s)?'Menu / shop listed':'Website / verification pending';
+const menuLabel=s=>s==='closed'?'Permanently closed':products(s)?'Priced menu identified':hasMenu(s)?'Menu / shop listed':'Website / verification pending';
 const placeQuery=s=>s.map_address||s.address;
 const normalizedAddress=s=>String(s||'').toLowerCase().replace(/\b(street|st\.?|avenue|ave\.?|road|rd\.?|drive|dr\.?)\b/g,x=>({street:'st',st:'st',avenue:'ave',ave:'ave',road:'rd',rd:'rd',drive:'dr',dr:'dr'}[x.replace('.','')]||x.replace('.',''))).replace(/[^a-z0-9]/g,'');
 const validCoordinate=s=>['address_verified','rooftop_verified','census_address_range_interpolated'].includes(s.coordinate_accuracy)&&normalizedAddress(s.coordinate_for_address)===normalizedAddress(placeQuery(s));
@@ -62,9 +62,20 @@ async function resolveInMap(store){
  })().finally(()=>pendingGeocodes.delete(store.id));
  pendingGeocodes.set(store.id,task);return task;
 }
-function popupContent(store){return '<div class="retailer-popup"><strong><a class="map-retailer-product-link" href="'+safe(retailerProductsLink(store))+'">'+safe(store.name)+'</a></strong><div>'+safe(placeQuery(store))+'</div><div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap"><a href="'+safe(businessLink(store))+'" target="_blank" rel="noopener noreferrer">Google Maps</a><a href="'+safe(directionsLink(store))+'" target="_blank" rel="noopener noreferrer">Directions</a>'+(store.menu_url&&/^https:\/\//.test(store.menu_url)?'<a href="'+safe(store.menu_url)+'" target="_blank" rel="noopener noreferrer">Store menu</a>':'')+'</div>'+(store.coordinate_accuracy==='census_address_range_interpolated'?'<small>Approximate street-range location from US Census; not a storefront rooftop</small>':'')+'</div>'}
+function popupContent(store){if(store.status==='closed')return '<div class="retailer-popup"><strong>'+safe(store.name)+'</strong><div>Permanently closed</div><div>'+safe(placeQuery(store))+'</div></div>';return '<div class="retailer-popup"><strong><a class="map-retailer-product-link" href="'+safe(retailerProductsLink(store))+'">'+safe(store.name)+'</a></strong><div>'+safe(placeQuery(store))+'</div><div style="margin-top:8px;display:flex;gap:10px;flex-wrap:wrap"><a href="'+safe(businessLink(store))+'" target="_blank" rel="noopener noreferrer">Google Maps</a><a href="'+safe(directionsLink(store))+'" target="_blank" rel="noopener noreferrer">Directions</a>'+(store.menu_url&&/^https:\/\//.test(store.menu_url)?'<a href="'+safe(store.menu_url)+'" target="_blank" rel="noopener noreferrer">Store menu</a>':'')+'</div>'+(store.coordinate_accuracy==='census_address_range_interpolated'?'<small>Approximate street-range location from US Census; not a storefront rooftop</small>':'')+'</div>'}
 async function select(store,focus=true){
  selected=store;
+ if(store.status==='closed'){
+  $('selected-name').textContent=store.name;
+  $('selected-address').textContent=placeQuery(store)+' · Permanently closed';
+  actions([]);
+  history.replaceState(null,'','#'+encodeURIComponent(store.id));
+  showOverviewMap();
+  renderList();
+  const closedPin=pins.get(store.id);
+  if(closedPin)closedPin.openPopup();
+  return;
+ }
  const retailerLink=document.createElement('a');
  retailerLink.className='map-retailer-product-link';
  retailerLink.href=retailerProductsLink(store);
@@ -148,7 +159,7 @@ async function init(){
   ]));
   // Official Green Goods storefront rows are displayed once per location.
   // Vireo license entries refer to those same eight shops, not eight extra stores.
-  stores=data.filter(s=>s.id&&s.name&&s.address&&!/^MDCMB-L25-000002-/i.test(s.id)).map(s=>s.id==='MICRO-L25-000490-01-AUR'?{...s,name:'Cali Cannabis',legal_name:'ADHI Enterprise LLC',menu_url:'https://calimn.com/shop'}:/^SITE-GREEN-GOODS-/i.test(s.id)?{...s,retailer_aliases:['Vireo Health of Minnesota','Viero','Green Goods (Vireo)']}:s).sort((a,b)=>a.name.localeCompare(b.name)||a.address.localeCompare(b.address));
+  stores=data.filter(s=>!s.closed_location_alias&&s.id&&s.name&&s.address&&!/^MDCMB-L25-000002-/i.test(s.id)).map(s=>s.id==='MICRO-L25-000490-01-AUR'?{...s,name:'Cali Cannabis',legal_name:'ADHI Enterprise LLC',menu_url:'https://calimn.com/shop'}:/^SITE-GREEN-GOODS-/i.test(s.id)?{...s,retailer_aliases:['Vireo Health of Minnesota','Viero','Green Goods (Vireo)']}:s).sort((a,b)=>a.name.localeCompare(b.name)||a.address.localeCompare(b.address));
   if(!window.L)throw Error('Map library unavailable');
   map=L.map('store-map',{scrollWheelZoom:true,dragging:true,touchZoom:true,doubleClickZoom:true,boxZoom:true,keyboard:true,zoomControl:true,preferCanvas:true});
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',maxZoom:18}).addTo(map);
