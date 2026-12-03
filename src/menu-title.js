@@ -11,7 +11,7 @@ const blend = /^(?:(?:indica|sativa|hybrid)\s+blend|mixed(?:\s+strains?)?)$/i;
 const brandSuffix = /^(?:cannabis(?:\s+(?:co\.?|company))?|co\.?|company|llc\.?|inc\.?)\s+/i;
 const leadingWeight = /^(?:\d+\s*\/\s*\d+|\d*\.?\d+)\s*g(?:m|rams?)?\s+(?=(?:vape|cartridge|disposable|pre[- ]?roll|jar)\b)/i;
 const weightedGrade = /^\d*\.?\d+\s*g(?:m|rams?)?\s+(?:premium|popcorn|smalls?|shake|whole buds?)$/i;
-const formNoise = /\b(?:cartridge|disposable|vape|concentrate|select grind|pre[- ]?rolls?|(?:cured|live|hash) (?:resin|rosin)|vibey energy|tincture)\b/i;
+const formNoise = /\b(?:cart|cartridge|disposable|vape|concentrate|select grind|pre[- ]?rolls?|(?:cured|live|hash) (?:resin|rosin)|vibey energy|tincture)\b/i;
 const promotion = new RegExp(titleRules.promotion, 'i');
 const potency = new RegExp(titleRules.potency, 'i');
 const packaging = new RegExp(titleRules.packaging, 'i');
@@ -27,8 +27,10 @@ const prerollPackPrefix = /^\d+\s*[x×]\s*\d*\.?\d+\s*g(?:m|rams?)?\s+pre[- ]?ro
 const prerollFormSuffix = /(?:^|\s+)pre[- ]?rolls?(?:\s+\d+\s*-?\s*(?:packs?|pk|ct|count))?$/i;
 const packOnly = value => packSuffix.test(value) && !value.replace(packSuffix, '').trim();
 const prerollPackage = value => packOnly(value) || (totalPack.test(value) && !value.replace(totalPack, '').trim());
+const vapePackage = /^(?:(?:\d*\.?\d+\s*g(?:m|rams?)?)\s+)?(?:(?:cured|live|hash)\s+)?(?:(?:rosin|resin|distillate)\s+)?(?:vape\s+)?(?:cartridges?|carts?|disposables?)(?:\s+only)?$/i;
+const blendSuffix = /\/\s*mixed\s+strains?$/i;
 const unsafeHeading = value => potency.test(value) && !/[a-z]/i.test(value.replace(/(?:total|THC|CBD)/ig, ''))
-  || menuDetail.test(value) || packaging.test(value) || weightedGrade.test(value);
+  || menuDetail.test(value) || vapePackage.test(value) || packaging.test(value) || weightedGrade.test(value);
 
 // Menu labels that are absent from the brand directory, or name a product line.
 const menuBrandNames = {
@@ -145,7 +147,7 @@ function readTitle(offer, index, findStrain) {
       changed = true;
       continue;
     }
-    if (blend.test(field)) {
+    if (blend.test(field) || (form === 'vape' && blendSuffix.test(field))) {
       hasBlend = true;
       changed = true;
       continue;

@@ -160,3 +160,28 @@ test('menu title metadata does not create duplicate or unnamed strain cards', ()
     ['Example #18 (F2)', 'Glitter Bomb', "L'Orange", 'OMG', 'Orion', 'Top Gun'].sort());
   assert.equal(groups.find(group => group.strain === 'OMG').offers.length, 3);
 });
+
+test('mixed vape labels survive packaging cleanup without inventing a cultivar', () => {
+  const brand = 'Dizgo Collective';
+  const fixtures = [
+    ['Dizgo Live Rosin Cart .5g Gas Blend/Mixed Strains', 'Mixed Strains', 'Cart', 'Mixed Strains'],
+    ['Dizgo Mixed Strain | .5G Live Rosin Cart Only | Hybrid', 'Mixed Strains', undefined, 'Mixed Strains'],
+    ['Dizgo Collective Mixed | Rosin | .5g Cart | Dizgo', 'Mixed', '.5g Cart', 'Mixed Strains'],
+    ['Dizgo Cherry Kush | 1g | Live Resin Disposable', 'Cherry Kush', undefined, 'Cherry Kush'],
+    ['Dizgo Dizgo .5g Rosin Vape Cartridge', 'Dizgo .5g Rosin Vape Cartridge', undefined, null],
+  ];
+  const brands = [{name: brand, aliases: ['Dizgo']}];
+  const catalog = fixtures.map(([product_name, strain, menu_strain], i) => ({
+    id: String(i), retailer: 'Retailer', retailer_id: 'store', brand, strain, menu_strain, product_name,
+    category: 'Vape', package_g: i === 3 ? 1 : 0.5, price: 20, url: `https://example.com/products/vape-${i}`,
+  }));
+  const {catalog: published} = mergeCatalog({brands, catalog, retailers: []}, {
+    brands: [], strains: [{canonical_name: 'Cherry Kush'}], retailers: [], offers: [],
+  });
+  published.forEach((offer, i) => {
+    const cards = model.groupOffers([offer]);
+    const expected = fixtures[i][3];
+    assert.deepEqual(cards.map(card => card.strain), expected ? [expected] : []);
+    if (expected) assert.equal(cards[0].type, 'Vape');
+  });
+});
