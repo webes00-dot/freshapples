@@ -519,37 +519,15 @@
 
     container.hidden = false;
 
-    if (!status.discoveries) return;
+    const {listings_added: added, listings_removed: removed} = status;
 
-    const categories = [
-      ['strains', 'strain'],
-      ['retailers', 'retailer'],
-      ['brands', 'brand']
-    ];
+    if (!Number.isSafeInteger(added) || added < 0 ||
+        !Number.isSafeInteger(removed) || removed < 0) return;
 
-    const changes = [];
-
-    for (const [key, singular] of categories) {
-
-      const count = status.discoveries[key];
-
-      if (!Number.isInteger(count) || count < 0) {
-        return;
-      }
-
-      if (count > 0) {
-        changes.push(
-          count + ' ' +
-          singular +
-          (count === 1 ? '' : 's')
-        );
-      }
-
-    }
-
-    summary.textContent = changes.length
-      ? 'New discoveries: ' + changes.join(' · ')
-      : 'No new discoveries';
+    summary.textContent =
+      added.toLocaleString('en-US') + (added === 1 ? ' listing added' : ' listings added') +
+      ' · ' +
+      removed.toLocaleString('en-US') + (removed === 1 ? ' listing removed' : ' listings removed');
 
     summary.hidden = false;
 
