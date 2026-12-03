@@ -13,12 +13,12 @@ export async function publishedScanStatus(db) {
   }
 }
 
-export async function publishScanStatus(request, db) {
-  // Lets the workflow wait for the Worker to deploy before writing any batches.
-  if (request.method === 'GET') return Response.json({ready: true}, {headers});
+export async function publishScanStatus(request, db, action) {
   if (request.method !== 'POST') return new Response('Method not allowed', {status: 405});
   const runId = await scannerRun(request);
   if (!runId) return new Response('Unauthorized scanner workflow', {status: 401});
+  // Lets the workflow wait for the Worker to deploy before writing any batches.
+  if (action === 'ready') return Response.json({ready: true}, {headers});
 
   const input = await request.text();
   if (input.length > 1024) return new Response('Scan status too large', {status: 413});

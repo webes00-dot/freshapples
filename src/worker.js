@@ -46,14 +46,15 @@ async function cachedLiveCatalog(request, env, ctx) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname === '/api/internal/scanner-offers/status') {
-      return publishScanStatus(request, env.CATALOG_DB);
-    }
     if (url.pathname === '/scan-status.json' && request.method === 'GET' && env.CATALOG_DB) {
       const status = await publishedScanStatus(env.CATALOG_DB);
       if (status) return status;
     }
     if (url.pathname === '/api/internal/scanner-offers') {
+      const statusAction = request.headers.get('X-MNtrees-Scan-Status');
+      if (statusAction === 'ready' || statusAction === 'publish') {
+        return publishScanStatus(request, env.CATALOG_DB, statusAction);
+      }
       return ingestScannerOffers(request, env.CATALOG_DB);
     }
     if (url.pathname === '/api/internal/scanner-entities') {

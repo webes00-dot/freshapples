@@ -12,7 +12,6 @@ from urllib.parse import urlencode, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 ENDPOINT = "https://mntrees.co/api/internal/scanner-offers"
-STATUS_ENDPOINT = ENDPOINT + "/status"
 FIELDS = (
     "id", "retailer", "store_id", "product_name", "strain", "brand", "category",
     "package_g", "url", "source_id", "source_method", "weight_status",
@@ -38,13 +37,13 @@ def publishable_rows(scan, offers):
     return list(rows.values())
 
 
-def request_json(request, attempts=1):
+def request_json(request, attempts=1, retry_statuses=(404, 405, 429, 502, 503)):
     for attempt in range(attempts):
         try:
             with urllib.request.urlopen(request, timeout=45) as response:
                 return json.load(response)
         except urllib.error.HTTPError as error:
-            if attempt + 1 == attempts or error.code not in (404, 405, 429, 502, 503):
+            if attempt + 1 == attempts or error.code not in retry_statuses:
                 host = urlsplit(request.full_url).hostname
                 raise RuntimeError(f"{request.get_method()} {host} returned HTTP {error.code}.") from None
             time.sleep(5)
@@ -72,12 +71,16 @@ def main():
     rows = publishable_rows(scan, offers)
     if not rows:
         raise RuntimeError("The scan did not return any priced listings.")
-    request_json(urllib.request.Request(STATUS_ENDPOINT), attempts=18)
     headers = {
         "Authorization": f"Bearer {workflow_token()}",
         "Content-Type": "application/json",
         "User-Agent": "MNtrees-Scanner/1.0",
     }
+    # The prior Worker rejects this body with 400 until the new route is live.
+    readiness = urllib.request.Request(
+        ENDPOINT, data=b"{}", headers={**headers, "X-MNtrees-Scan-Status": "ready"},
+    )
+    request_json(readiness, attempts=18, retry_statuses=(400, 404, 405, 429, 502, 503))
     updated = added = recorded = unmapped = 0
     for start in range(0, len(rows), 100):
         request = urllib.request.Request(
@@ -101,7 +104,10 @@ def main():
 
     if args.status_file:
         report = {"checked_at": scan["checked_at"], "listings_added": added}
-        request = urllib.request.Request(STATUS_ENDPOINT, data=json.dumps(report).encode(), headers=headers)
+        request = urllib.request.Request(
+            ENDPOINT, data=json.dumps(report).encode(),
+            headers={**headers, "X-MNtrees-Scan-Status": "publish"},
+        )
         status = request_json(request, attempts=8)
         args.status_file.write_text(json.dumps(status, indent=2) + "\n", encoding="utf-8")
 
