@@ -11,7 +11,7 @@ const blend = /^(?:(?:indica|sativa|hybrid)\s+blend|mixed(?:\s+strains?)?)$/i;
 const brandSuffix = /^(?:cannabis(?:\s+(?:co\.?|company))?|co\.?|company|llc\.?|inc\.?)\s+/i;
 const leadingWeight = /^(?:\d+\s*\/\s*\d+|\d*\.?\d+)\s*g(?:m|rams?)?\s+(?=(?:vape|cartridge|disposable|pre[- ]?roll|jar)\b)/i;
 const weightedGrade = /^\d*\.?\d+\s*g(?:m|rams?)?\s+(?:premium|popcorn|smalls?|shake|whole buds?)$/i;
-const formNoise = /\b(?:cart|cartridge|disposable|vape|concentrate|select grind|pre[- ]?rolls?|(?:cured|live|hash) (?:resin|rosin)|vibey energy|tincture)\b/i;
+const formNoise = /\b(?:cart|cartridge|dispo(?:sable)?|vape|concentrate|select grind|pre[- ]?rolls?|(?:cured|live|hash) (?:resin|rosin)|vibey energy|tincture)\b/i;
 const promotion = new RegExp(titleRules.promotion, 'i');
 const potency = new RegExp(titleRules.potency, 'i');
 const packaging = new RegExp(titleRules.packaging, 'i');
@@ -28,6 +28,8 @@ const prerollFormSuffix = /(?:^|\s+)pre[- ]?rolls?(?:\s+\d+\s*-?\s*(?:packs?|pk|
 const packOnly = value => packSuffix.test(value) && !value.replace(packSuffix, '').trim();
 const prerollPackage = value => packOnly(value) || (totalPack.test(value) && !value.replace(totalPack, '').trim());
 const vapePackage = /^(?:(?:\d*\.?\d+\s*g(?:m|rams?)?)\s+)?(?:(?:cured|live|hash)\s+)?(?:(?:rosin|resin|distillate)\s+)?(?:vape\s+)?(?:cartridges?|carts?|disposables?)(?:\s+only)?$/i;
+const vapeHeadingPrefix = /^(?:(?:dispo(?:sable)?(?:\s+vape)?|vape\s+pen|cartridge|cart)\s*[-–—:]\s*)/i;
+const vapeHeadingSuffix = /\s*(?:[-–—]\s*)?(?:(?:indica|sativa|hybrid)\s+)?(?:dispo(?:sable)?(?:\s+vape)?|vape\s+pen|cartridge|cart)(?:\s+\d*\.?\d+\s*g)?$/i;
 const blendSuffix = /\/\s*mixed\s+strains?$/i;
 const unsafeHeading = value => potency.test(value) && !/[a-z]/i.test(value.replace(/(?:total|THC|CBD)/ig, ''))
   || menuDetail.test(value) || vapePackage.test(value) || packaging.test(value) || weightedGrade.test(value);
@@ -40,6 +42,8 @@ const menuBrandNames = {
   'Good Green': 'Good Green',
   'Good Greens': 'Good Green',
   'Leaf Line': 'Leaf Line',
+  'Minny Grow': 'Minny Grown',
+  'Minnygrown': 'Minny Grown',
   'Moonlight': 'Moonlight',
   'MoonWake Junction': 'Verist Fields',
   'OMA': 'Laketown Farms',
@@ -170,6 +174,7 @@ function readTitle(offer, index, findStrain) {
     field = field.replace(potencyAndType, '').replace(potency, '').replace(packSuffix, '').trim();
     if (form === 'flower') field = field.replace(flowerSize, '');
     if (isPreroll) field = field.replace(totalPack, '').replace(prerollPackPrefix, '').replace(stickLine, '');
+    if (form === 'vape') field = field.replace(vapeHeadingPrefix, '').replace(vapeHeadingSuffix, '');
     field = field.replace(leadingWeight, '').replace(leadingForm, '').replace(trailingForm, '').trim();
     if (form === 'flower' && weight > 0) {
       const size = field.match(/\s+(\d+\.\d+)$/);
@@ -236,7 +241,7 @@ export function menuIdentityResolver(directory, findStrain, existingIdentity, fi
     const hasFlowerSize = category === 'flower' && flowerSize.test(priorName);
     const hasPrerollLabel = /pre ?roll/.test(category) && (prerollLine.test(priorName)
       || (/^by\s+/i.test(priorName) && edgeBrand(priorName.replace(/^by\s+/i, ''), index, 'start')?.brand === parsed.brand));
-    const hasResidue = (parsed.brand && [edgeBrand(priorName, index, 'start'), edgeBrand(priorName, index, 'end')]
+    const hasResidue = priorName === 'Strain not specified' || (parsed.brand && [edgeBrand(priorName, index, 'start'), edgeBrand(priorName, index, 'end')]
       .some(match => match?.brand === parsed.brand))
       || promotion.test(priorName) || formNoise.test(priorName) || unsafeHeading(priorName) || stickLine.test(priorName) || packSuffix.test(priorName)
       || /^(?:thc$|cannabis(?:\s+(?:co|company))?\b)/i.test(priorName)
