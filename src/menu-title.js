@@ -24,6 +24,7 @@ const flowerSize = new RegExp(titleRules.flowerSize, 'i');
 const potencyAndType = /\s*\(\s*\d+(?:\.\d+)?\s*%\s*\)(?:\s+(?:hybrid|sativa|indica))?$|\s*\(\s*\d+\.\d+\s*\)\s+(?:hybrid|sativa|indica)$/i;
 const totalPack = /(?:^|[\s–—-]+)\d*\.?\d+\s*g(?:m|rams?)?\s+total\s*\(\s*\d+\s*-?\s*(?:packs?|pk|ct|count)\s*\)$/i;
 const prerollPackPrefix = /^\d+\s*[x×]\s*\d*\.?\d+\s*g(?:m|rams?)?\s+pre[- ]?rolls?\b\s*(?:tin\b\s*)?(?:[–—-]\s*)?/i;
+const prerollFormSuffix = /(?:^|\s+)pre[- ]?rolls?(?:\s+\d+\s*-?\s*(?:packs?|pk|ct|count))?$/i;
 const packOnly = value => packSuffix.test(value) && !value.replace(packSuffix, '').trim();
 const prerollPackage = value => packOnly(value) || (totalPack.test(value) && !value.replace(totalPack, '').trim());
 const unsafeHeading = value => potency.test(value) && !/[a-z]/i.test(value.replace(/(?:total|THC|CBD)/ig, ''))
@@ -157,6 +158,13 @@ function readTitle(offer, index, findStrain) {
     if (!start && end && findStrain(dropObservedPrefix(end.remaining, offer.brand))) {
       field = dropObservedPrefix(field, offer.brand);
     }
+    if (isPreroll) {
+      field = field.replace(prerollFormSuffix, '').trim();
+      if (field !== old && (!field || prerollPackage(field))) {
+        changed = true;
+        continue;
+      }
+    }
     field = field.replace(potencyAndType, '').replace(potency, '').replace(packSuffix, '').trim();
     if (form === 'flower') field = field.replace(flowerSize, '');
     if (isPreroll) field = field.replace(totalPack, '').replace(prerollPackPrefix, '').replace(stickLine, '');
@@ -196,7 +204,7 @@ export function menuIdentityResolver(directory, findStrain, existingIdentity, fi
     if (offer.reviewed_identity || offer.product_family_decision === 'owner_confirmed_exact_listing') return null;
     const category = normalize(offer.category);
     const isPreroll = /pre ?roll/.test(category);
-    const titleMetadata = value => potencyAndType.test(value)
+    const titleMetadata = (value = '') => potencyAndType.test(isPreroll ? value.replace(prerollFormSuffix, '') : value)
       || (isPreroll && (totalPack.test(value) || prerollPackPrefix.test(value) || packOnly(value)));
     if (offer.brand && offer.product_name === offer.strain && offer.strain === offer.master_strain
       && !titleMetadata(offer.product_name)) return null;

@@ -121,7 +121,7 @@ test('Twin Cities Cannabis Green Diesel listing uses cultivar, not package label
 
 test('menu title metadata does not create duplicate or unnamed strain cards', () => {
   const snapshot = {
-    brands: [{name: '&Shine'}, {name: 'Dizgo Collective'}, {name: 'Float Cannabis'}],
+    brands: [{name: '&Shine'}, {name: 'Dizgo Collective', aliases: ['Dizgo']}, {name: 'Float Cannabis', aliases: ['Float']}],
     retailers: [],
     strain_genetics: [{strain: 'OMG'}, {strain: "L'Orange"}, {strain: 'Orion'}, {strain: 'Glitter Bomb'}],
     strain_profile_references: {'Top Gun': {}},
@@ -134,6 +134,10 @@ test('menu title metadata does not create duplicate or unnamed strain cards', ()
     ['1x1g Pre Rolls Glitter Bomb', 'Glitter Bomb', 'Float Cannabis', 1],
     ['.5g x 5', 'Strain not specified', 'Float Cannabis', 2.5, 5],
     ['.5g x 5', 'Glitter Bomb', 'Float Cannabis', 2.5, 5, 'Glitter Bomb | .5g x 5'],
+    ['&Shine OMG (21.8%) Hybrid Pre-Roll', 'OMG', '&Shine', .75],
+    ["&Shine L'ORANGE (18.7%) Sativa Pre-Roll", "L'Orange", '&Shine', .75],
+    ['Dizgo ORION (18.2) Hybrid Pre-Roll 3-Pack', 'Orion', 'Dizgo Collective', 1, 3],
+    ['Float Cannabis Co. Float | Glitter Bomb | .5g x 5 pre-roll', 'Glitter Bomb', 'Float Cannabis', 2.5, 5],
     ['Example #18 (F2)', 'Example #18 (F2)', 'Float Cannabis', 1],
   ];
   snapshot.catalog = fixtures.map(([product_name, , brand, package_g, , raw_scanned_product_name], i) => ({
@@ -154,5 +158,5 @@ test('menu title metadata does not create duplicate or unnamed strain cards', ()
   const groups = model.groupOffers(catalog);
   assert.deepEqual(groups.map(group => group.strain).sort(),
     ['Example #18 (F2)', 'Glitter Bomb', "L'Orange", 'OMG', 'Orion', 'Top Gun'].sort());
-  assert.equal(groups.find(group => group.strain === 'OMG').offers.length, 2);
+  assert.equal(groups.find(group => group.strain === 'OMG').offers.length, 3);
 });
