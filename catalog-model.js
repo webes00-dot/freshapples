@@ -5,6 +5,9 @@ const simplify=s=>String(s||"").normalize("NFKD").toLowerCase().replace(/[\u0300
 const CATEGORY={flower:"Flower",preroll:"Preroll",concentrate:"Concentrates"};
 const numeric=n=>Number.isFinite(Number(n))&&Number(n)>0?Number(n):null;
 const prerollForm=/\b(?:pre ?rolls?|joints?|blunts?|hash holes?)\b/;
+const cartForm=/\b(?:cartridges?|carts?)\b/;
+const penForm=/\b(?:disposables?|dispos?|aio|all in (?:one|1))\b/;
+const puckForm=/\b(?:pucks?|loose concentrates?|loose (?:rosin|resin|distillate))\b/;
 const vapeForm=/\b(?:vapes?|vaporizers?|disposables?|cartridges?|carts?|aio|dispos?|vape pens?)\b/;
 const concentrateForm=/\b(?:concentrates?|extracts?|rosin|resin|wax|hash|shatter|badder|budder|diamonds|crumble|distillate|sauce|sugar|kief|dabs?|rso)\b/;
 const kodjoWilfunk=/kodjos\.dispensary\.shop\/rec\/flower\/pdp\/wilfunk-5-pack\//i;
@@ -28,8 +31,10 @@ function typeOf(o){
  const title=[o.raw_scanned_product_name,o.product_name,productSlug(o.url)].map(simplify)
   .join(" ").replace(/\b(?:add to|in) cart\b/g,"");
  if(prerollForm.test(c)||prerollForm.test(form)||prerollForm.test(title))return "Preroll";
- if(vapeForm.test(c)||vapeForm.test(form)||vapeForm.test(title))return "Vape";
- if(concentrateForm.test(c)||concentrateForm.test(form)||/\b(?:resins?|rosins?|distillate|shatter|badder|budder|crumble|kief|rso|concentrates?)\b/.test(title))return "Concentrates";
+ if(vapeForm.test(c)||vapeForm.test(form)||vapeForm.test(title)||penForm.test(form)||penForm.test(title))return "Vape";
+ if(concentrateForm.test(c)||concentrateForm.test(form)||puckForm.test(form)||puckForm.test(title)
+    ||/\b(?:resins?|rosins?|distillate|shatter|badder|budder|crumble|kief|rso|concentrates?)\b/.test(title)
+    ||/\b(?:rosins?|resins?|distillates?)\b/.test(simplify(o.extract_type)))return "Concentrates";
  if(c.includes("flower")||c==="bud"||c==="buds"){
   // Dogwalkers sells pre-rolls. A Flower label alone cannot verify their format or pack weight.
   return canonicalBrand(o.brand||o.brand_family)==="Dogwalkers"?null:"Flower";
@@ -44,6 +49,39 @@ function extractTypeOf(offer, form=typeOf(offer)){
  if(/\bdistillates?\b/.test(label))return {category:"Distillate",inferred:false};
  if(/\b(?:rosins?|resins?)\b/.test(label))return {category:"Rosin / Resin",inferred:false};
  return {category:"Distillate",inferred:true};
+}
+const productFormFilters = Object.freeze([
+ ["Vape", "Vapes"], ["Puck", "Concentrates (Pucks)"], ["Cart", "Carts"], ["Pen", "Pens"],
+]);
+function extractFormOf(offer, form=typeOf(offer)){
+ if(form!=="Vape"&&form!=="Concentrates")return null;
+ // Specific structured form wins. Menu category alone cannot identify a container.
+ const signals = value => {
+  const label=value.replace(/\b(?:add to|in) cart\b/g,"");
+  return [cartForm.test(label)&&"Cart",penForm.test(label)&&"Pen",(puckForm.test(label)||(form==="Concentrates"&&/\bjars?\b/.test(label)))&&"Puck"].filter(Boolean);
+ };
+ const declared=signals(simplify(offer.product_form));
+ const observed=signals([offer.category,offer.raw_scanned_product_name,offer.product_name,productSlug(offer.url)]
+  .map(simplify).join(" "));
+ const evidence=declared.length?declared:observed;
+ return evidence.length===1?evidence[0]:null;
+}
+function matchesTypeFilter(offer, filter, form=typeOf(offer)){
+ if(!filter)return true;
+ if(filter==="Vape"){
+  return form==="Vape"&&extractFormOf(offer,form)!=="Puck";
+ }
+ if(filter==="Puck"||filter==="Cart"||filter==="Pen"){
+  return extractFormOf(offer,form)===filter;
+ }
+ if(extractPriceCategories.includes(filter))return extractTypeOf(offer,form)?.category===filter;
+ return form===filter;
+}
+function offerTypeLabel(offer, form=typeOf(offer)){
+ const extract=extractTypeOf(offer,form);
+ if(!extract)return form;
+ const subtype=extractFormOf(offer,form);
+ return [subtype,extract.category+(extract.inferred?" (assumed)":"")].filter(Boolean).join(" · ");
 }
 function priceCategoryOf(offer, form=typeOf(offer)){
  return extractTypeOf(offer,form)?.category||form;
@@ -673,19 +711,19 @@ function offerIdentity(o){
  const price=Number(o.price);
  const weight=o.pack.total;
  return [store,simplify(o.displayStrain),simplify(o.displayBrand),
-   o.displayType,priceCategoryOf(o,o.displayType),weight===null?"unknown":String(weight),
+   o.displayType,extractFormOf(o,o.displayType),priceCategoryOf(o,o.displayType),weight===null?"unknown":String(weight),
    Number.isFinite(price)?price.toFixed(2):"unknown",o.product_variant||"",offerVariant(o)].join("|");
 }
 // Minimum qualifying price captures per comparison group.
 const priceComparisonMinimums=Object.freeze({
- brand:Object.freeze({Flower:10,Preroll:10,Concentrates:5,"Rosin / Resin":5,Distillate:5}),
- retailer:Object.freeze({Flower:0,Preroll:0,Concentrates:0,"Rosin / Resin":0,Distillate:0}),
+ brand:Object.freeze({Flower:10,Preroll:10,Concentrates:5,Vape:5,Puck:5,Cart:5,Pen:5,"Rosin / Resin":5,Distillate:5}),
+ retailer:Object.freeze({Flower:0,Preroll:0,Concentrates:0,Vape:0,Puck:0,Cart:0,Pen:0,"Rosin / Resin":0,Distillate:0}),
 });
 // Ranking identity excludes price and capture timestamp: use the newest observed
 // price for each distinct store, product identity, form, weight and variant.
 function rankingIdentity(o){
  const store=String(o.retailer_id||o.store_id||"").trim()||simplify(o.retailer);
- return [store,simplify(o.displayStrain),simplify(o.displayBrand),o.displayType,
+ return [store,simplify(o.displayStrain),simplify(o.displayBrand),o.displayType,extractFormOf(o,o.displayType),
   String(o.pack.total),o.pack.count||1,o.product_variant||"",offerVariant(o)].join("|");
 }
 function rankPriceCaptures(offers,type,groupType,groupFor){
@@ -694,7 +732,7 @@ function rankPriceCaptures(offers,type,groupType,groupFor){
  const groups=new Map();
  for(const offer of offers){
   const form=typeOf(offer);
-  if((extractPriceCategories.includes(type)?priceCategoryOf(offer,form):form)!==type)continue;
+  if(!matchesTypeFilter(offer,type,form))continue;
   if(/^(?:hidden|removed|unavailable|inactive|out_of_stock)$/i.test(String(offer.availability_status||"")))continue;
   const price=numeric(offer.analytics_price)||numeric(offer.price);
   if(!price)continue;
@@ -973,5 +1011,5 @@ function groupOffers(input){
  }
  return [...byKey.values()].sort((a,b)=>a.strain.localeCompare(b.strain)||a.brand.localeCompare(b.brand)||a.type.localeCompare(b.type));
 }
-return {typeOf,extractTypeOf,priceCategoryOf,extractPriceCategories,packOf,filterSize,cleanStrain,canonicalBrand,enriched,groupOffers,priceComparisonMinimums,rankPriceCaptures,isTincture};
+return {typeOf,extractTypeOf,extractFormOf,productFormFilters,matchesTypeFilter,offerTypeLabel,priceCategoryOf,extractPriceCategories,packOf,filterSize,cleanStrain,canonicalBrand,enriched,groupOffers,priceComparisonMinimums,rankPriceCaptures,isTincture};
 });

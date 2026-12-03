@@ -126,7 +126,8 @@ function renderComparisons(input){
  $('checked').textContent=input.length.toLocaleString()+' advertised retailer offers across '+groups.length+' strain cards';
  $('comparisonCount').textContent=priceSorted ? retailerLink.label+' · Lowest advertised price first' : groups.filter(g=>new Set(g.offers.filter(active).map(o=>o.retailer)).size>1).length+' strains listed at multiple retailers';
  const cards=groups.map(g=>{
-  const subtype=g.type==='Preroll'?'Pre-Rolls':g.type==='Flower'?'Flower':g.type==='Mixed forms'?'Multiple forms':g.type==='Vape'?'Vapes':'Concentrates';
+  const labels=[...new Set(g.offers.map(o=>catalog.offerTypeLabel(o,o.displayType)).filter(Boolean))];
+  const subtype=labels.length===1?labels[0].replace(/^Preroll$/,'Pre-Rolls'):g.type==='Mixed forms'?'Multiple forms':'';
   const detail=g.size;
   const renderOffer=o=>{
     let offerTrend='';
@@ -141,8 +142,7 @@ function renderComparisons(input){
     }
     const link=/^https:\/\//i.test(o.url)?'<a class="offer-link" href="'+esc(o.url)+'" target="_blank" rel="noopener noreferrer">Check retailer menu ›</a>':'<span class="offer-link unavailable">Menu link unavailable</span>';
     const ppg=o.pack.total>0?money(o.price/o.pack.total)+'/g':'Price per gram unavailable';
-    const extract=catalog.extractTypeOf(o,o.displayType);
-    const extractLabel=extract?' · '+extract.category+(extract.inferred?' (assumed)':''):'';
+    const typeLabel=catalog.offerTypeLabel(o,o.displayType);
     const note=o.pack.inconsistent?' <span class="offer-warning">Weight needs review</span>':'';
     const coming=active(o)?'':' <span class="offer-warning">Coming soon</span>';
     const matchKey=v=>String(v||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
@@ -150,7 +150,7 @@ function renderComparisons(input){
     const store=storeMatches.length===1?storeMatches[0]:null;
     const address=store&&String(store.map_address||store.address||'').trim();
     const locationPreview=address?'<button type="button" class="retailer-preview-trigger" data-retailer-address="'+esc(address)+'" data-retailer-name="'+esc(o.retailer)+'" data-retailer-id="'+esc(o.retailer_id)+'" aria-label="Preview location of '+esc(o.retailer)+'">'+esc(o.retailer)+' <span class="location-hint">⌖ Map</span></button>':'<span class="compact-retailer">'+esc(o.retailer)+'</span>';
-    return '<div class="compact-offer"><div class="compact-offer-meta">'+esc(o.displayBrand)+' · '+esc(o.displayType)+esc(extractLabel)+(o.product_variant?' · '+esc(o.product_variant):'')+'</div><div class="compact-offer-main"><div class="compact-retailer-wrap">'+locationPreview+coming+'</div><div class="compact-price">'+money(o.price)+offerTrend+'</div></div><div class="compact-offer-main compact-subline"><span>'+esc(o.city||'Minnesota')+(o.pack.total?' · '+esc(String(o.pack.total))+' g':' · weight not listed')+(o.reviewed_identity&&o.pack.packLabel?' · '+esc(o.pack.packLabel):'')+'</span><span>'+esc(ppg)+'</span></div>'+note+link+'</div>';
+    return '<div class="compact-offer"><div class="compact-offer-meta">'+esc(o.displayBrand)+' · '+esc(typeLabel)+(o.product_variant?' · '+esc(o.product_variant):'')+'</div><div class="compact-offer-main"><div class="compact-retailer-wrap">'+locationPreview+coming+'</div><div class="compact-price">'+money(o.price)+offerTrend+'</div></div><div class="compact-offer-main compact-subline"><span>'+esc(o.city||'Minnesota')+(o.pack.total?' · '+esc(String(o.pack.total))+' g':' · weight not listed')+(o.reviewed_identity&&o.pack.packLabel?' · '+esc(o.pack.packLabel):'')+'</span><span>'+esc(ppg)+'</span></div>'+note+link+'</div>';
   };
   const summary=geneticsSummary(g.strain);
   const hasGeneticsReference=summary.entries.some(x=>profileFields.some(field=>x[field]));
@@ -168,7 +168,7 @@ function renderComparisons(input){
    const brands=[...new Set(g.offers.map(o=>o.displayBrand).filter(x=>x!=='Brand not confirmed'))];
    const brandSummary=brands.length>1?brands.length+' brands · ':'';
    const redwoodProfile = hasRedwoodReference ? ' data-redwood-profile' : '';
-   return '<article class="compact-card"><div class="compact-card-header"><div class="compact-brand">STRAIN</div><h3>'+(genericProfile?'<span class="strain-name-static">'+esc(g.strain)+'</span>':'<button type="button" class="strain-profile-trigger" data-strain-name="'+esc(g.strain)+'"'+redwoodProfile+' aria-label="View genetics and strain profile for '+esc(g.strain)+'">'+esc(g.strain)+' <span aria-hidden="true">↗</span></button>')+strainCardBadge(g.strain,g.offers)+'</h3><p>'+esc(brandSummary+subtype+' / '+detail)+'</p></div>'+geneticsHtml+'<div class="compact-offers">'+offerSections+'</div></article>';
+   return '<article class="compact-card"><div class="compact-card-header"><div class="compact-brand">STRAIN</div><h3>'+(genericProfile?'<span class="strain-name-static">'+esc(g.strain)+'</span>':'<button type="button" class="strain-profile-trigger" data-strain-name="'+esc(g.strain)+'"'+redwoodProfile+' aria-label="View genetics and strain profile for '+esc(g.strain)+'">'+esc(g.strain)+' <span aria-hidden="true">↗</span></button>')+strainCardBadge(g.strain,g.offers)+'</h3><p>'+esc(brandSummary+(subtype?subtype+' / ':'')+detail)+'</p></div>'+geneticsHtml+'<div class="compact-offers">'+offerSections+'</div></article>';
  });
  if(priceSorted&&cards.length){
    $('alphabetNav').replaceChildren();
@@ -491,9 +491,10 @@ function render(){
  for(const o of enriched)o.displayStrainType=['Flower','Preroll'].includes(o.displayType)?strainTypeFor(o,consensus):'';
 
  const category=$("category"),selectedCategory=category.value;
- const categories=["Flower","Preroll",...catalog.extractPriceCategories,"Vape","Concentrates"];
- category.replaceChildren(new Option("All types",""),...categories.map(x=>new Option(x,x)));
- category.value=categories.includes(selectedCategory)?selectedCategory:"";
+ const categories=[["Flower","Flower"],["Preroll","Pre-rolls"],...catalog.productFormFilters,
+  ...catalog.extractPriceCategories.map(type=>[type,type])];
+ category.replaceChildren(new Option("All types",""),...categories.map(([key,label])=>new Option(label,key)));
+ category.value=categories.some(([key])=>key===selectedCategory)?selectedCategory:"";
  choices('brand',enriched.map(x=>x.displayBrand));
  if(brandDeepLinkPending && enriched.length){
   const normalizeBrand=x=>String(x||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase();
@@ -536,7 +537,7 @@ function render(){
  }
  const term=$('search').value.trim().toLowerCase();
  const filtered=enriched.filter(o=>[o.displayStrain,o.displayBrand,o.retailer,o.city,o.strain,o.product_name,[o.displayStrain,o.product_variant].join(' ')].some(v=>String(v||'').toLowerCase().includes(term))
-   &&(!category.value||o.displayType===category.value||catalog.priceCategoryOf(o,o.displayType)===category.value)
+   &&catalog.matchesTypeFilter(o,category.value,o.displayType)
    &&(!$('brand').value||o.displayBrand===$('brand').value)
    &&(retailerLink ? matchesRetailerLink(o) : (!$('store').value||o.retailer===$('store').value))
    &&(!$('size').value||catalog.filterSize(o)===$('size').value)

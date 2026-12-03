@@ -251,3 +251,39 @@ test('Good Green alias joins Good Greens in the filter and ranking without doubl
   })), [{name: 'Good Greens', count: 10, avg: 10.2}]);
   assert.equal(model.canonicalBrand('Green Goods'), 'Green Goods');
 });
+
+test('product-form and extract filters overlap only when the listing supports them', () => {
+  const filters = [...model.productFormFilters.map(([key]) => key), ...model.extractPriceCategories];
+  const cases = [
+    [{product_name: 'Live resin 510 cartridge'}, ['Vape', 'Cart', 'Rosin / Resin'], 'Cart · Rosin / Resin'],
+    [{product_name: 'Distillate disposable pen'}, ['Vape', 'Pen', 'Distillate'], 'Pen · Distillate'],
+    [{product_name: 'Live resin all-in-one'}, ['Vape', 'Pen', 'Rosin / Resin'], 'Pen · Rosin / Resin'],
+    [{product_name: 'Live rosin jar', category: 'Concentrates'}, ['Puck', 'Rosin / Resin'], 'Puck · Rosin / Resin'],
+    [{product_name: 'Distillate puck'}, ['Puck', 'Distillate'], 'Puck · Distillate'],
+    [{product_name: 'Live rosin vape pen'}, ['Vape', 'Rosin / Resin'], 'Rosin / Resin'],
+    [{product_name: 'Distillate', category: 'Concentrates'}, ['Distillate'], 'Distillate'],
+    [{extract_type: 'Live resin'}, ['Rosin / Resin'], 'Rosin / Resin'],
+    [{product_name: 'AIO vape cart', category: 'Vape'}, ['Vape', 'Distillate'], 'Distillate (assumed)'],
+    [{product_name: 'Live rosin add to cart'}, ['Rosin / Resin'], 'Rosin / Resin'],
+    [{product_name: 'Example', category: 'Concentrates'}, ['Distillate'], 'Distillate (assumed)'],
+    [{product_name: 'Example', price: 35, package_g: 0.5}, [], null],
+    [{product_name: 'Rosin infused pre-roll', category: 'Preroll'}, [], 'Preroll'],
+  ];
+  for (const [offer, expected, label] of cases) {
+    assert.deepEqual(filters.filter(filter => model.matchesTypeFilter(offer,filter)), expected, JSON.stringify(offer));
+    assert.equal(model.offerTypeLabel(offer), label, JSON.stringify(offer));
+  }
+});
+
+test('retailer rankings distinguish carts, pens and pucks and retain extract-only pricing', () => {
+  const rows = ['Live resin cartridge', 'Rosin disposable', 'Rosin puck', 'Live resin'].map((title,i) => ({
+    retailer: 'Shop', retailer_id: 'shop', brand: 'Example', price: 20+i, package_g: 0.5,
+    menu_strain: 'Example Cultivar', product_name: title,
+  }));
+  const ranks = type => model.rankPriceCaptures(rows,type,'retailer',o => ({key:o.retailer_id,name:o.retailer}));
+  assert.deepEqual(ranks('Vape'), [{name:'Shop',count:2,avg:41}]);
+  assert.deepEqual(ranks('Cart'), [{name:'Shop',count:1,avg:40}]);
+  assert.deepEqual(ranks('Pen'), [{name:'Shop',count:1,avg:42}]);
+  assert.deepEqual(ranks('Puck'), [{name:'Shop',count:1,avg:44}]);
+  assert.deepEqual(ranks('Rosin / Resin'), [{name:'Shop',count:4,avg:43}]);
+});
