@@ -21,6 +21,11 @@ const prerollSuffix = new RegExp('(?:^|[\\s–—-]+)' + titleRules.prerollLine 
 const packSuffix = new RegExp(titleRules.packSuffix, 'i');
 const fieldSeparator = new RegExp(titleRules.fieldSeparator, 'i');
 const flowerSize = new RegExp(titleRules.flowerSize, 'i');
+const potencyAndType = /\s*\(\s*\d+(?:\.\d+)?\s*%\s*\)(?:\s+(?:hybrid|sativa|indica))?$|\s*\(\s*\d+\.\d+\s*\)\s+(?:hybrid|sativa|indica)$/i;
+const totalPack = /(?:^|[\s–—-]+)\d*\.?\d+\s*g(?:m|rams?)?\s+total\s*\(\s*\d+\s*-?\s*(?:packs?|pk|ct|count)\s*\)$/i;
+const prerollPackPrefix = /^\d+\s*[x×]\s*\d*\.?\d+\s*g(?:m|rams?)?\s+pre[- ]?rolls?\b\s*(?:tin\b\s*)?(?:[–—-]\s*)?/i;
+const packOnly = value => packSuffix.test(value) && !value.replace(packSuffix, '').trim();
+const prerollPackage = value => packOnly(value) || (totalPack.test(value) && !value.replace(totalPack, '').trim());
 const unsafeHeading = value => potency.test(value) && !/[a-z]/i.test(value.replace(/(?:total|THC|CBD)/ig, ''))
   || menuDetail.test(value) || packaging.test(value) || weightedGrade.test(value);
 
@@ -99,7 +104,7 @@ function dropObservedPrefix(text, label) {
 
 function readTitle(offer, index, findStrain) {
   const {names} = index;
-  const raw = String(offer.product_name || offer.strain || '').trim();
+  const raw = String(offer.product_name || offer.raw_scanned_product_name || offer.strain || '').trim();
   const title = raw.replace(promotion, '');
   if (!title) return null;
   const form = String(offer.category || '').toLowerCase();
@@ -144,7 +149,7 @@ function readTitle(offer, index, findStrain) {
       changed = true;
       continue;
     }
-    if (!field || unsafeHeading(field) || /^\d+\s*mg$/i.test(field)) {
+    if (!field || unsafeHeading(field) || (isPreroll && prerollPackage(field)) || /^\d+\s*mg$/i.test(field)) {
       changed = true;
       continue;
     }
@@ -152,9 +157,9 @@ function readTitle(offer, index, findStrain) {
     if (!start && end && findStrain(dropObservedPrefix(end.remaining, offer.brand))) {
       field = dropObservedPrefix(field, offer.brand);
     }
-    field = field.replace(potency, '').replace(packSuffix, '').trim();
+    field = field.replace(potencyAndType, '').replace(potency, '').replace(packSuffix, '').trim();
     if (form === 'flower') field = field.replace(flowerSize, '');
-    if (/pre[- ]?roll/i.test(form)) field = field.replace(stickLine, '');
+    if (isPreroll) field = field.replace(totalPack, '').replace(prerollPackPrefix, '').replace(stickLine, '');
     field = field.replace(leadingWeight, '').replace(leadingForm, '').replace(trailingForm, '').trim();
     if (form === 'flower' && weight > 0) {
       const size = field.match(/\s+(\d+\.\d+)$/);
@@ -176,11 +181,11 @@ function readTitle(offer, index, findStrain) {
   }
   if (!changed) return null;
   if (!candidates.length && hasBlend) return {strain: 'Mixed Strains', brand};
-  if (!candidates.length && brand) return {strain: 'Strain not specified', brand};
+  if (!candidates.length && (brand || (isPreroll && fields.every(({part}) => prerollPackage(part))))) return {strain: 'Strain not specified', brand};
   return null;
 }
 
-export function menuIdentityResolver(directory, findStrain, existingIdentity) {
+export function menuIdentityResolver(directory, findStrain, existingIdentity, findPublicStrain = () => null) {
   const index = brandIndex(directory);
   const canonicalStrain = value => {
     const key = normalize(value);
@@ -189,18 +194,35 @@ export function menuIdentityResolver(directory, findStrain, existingIdentity) {
   const resolveStrain = value => findStrain(canonicalStrain(value));
   return offer => {
     if (offer.reviewed_identity || offer.product_family_decision === 'owner_confirmed_exact_listing') return null;
-    if (offer.brand && offer.product_name === offer.strain && offer.strain === offer.master_strain) return null;
-    const parsed = readTitle(offer, index, resolveStrain);
+    const category = normalize(offer.category);
+    const isPreroll = /pre ?roll/.test(category);
+    const titleMetadata = value => potencyAndType.test(value)
+      || (isPreroll && (totalPack.test(value) || prerollPackPrefix.test(value) || packOnly(value)));
+    if (offer.brand && offer.product_name === offer.strain && offer.strain === offer.master_strain
+      && !titleMetadata(offer.product_name)) return null;
+    const sourceTitle = offer.product_name || offer.raw_scanned_product_name || offer.strain || '';
+    let parsed = readTitle(offer, index, resolveStrain);
+    if (parsed?.strain === 'Strain not specified' && isPreroll && prerollPackage(offer.product_name || offer.strain)) {
+      const master = resolveStrain(offer.master_strain) || findPublicStrain(offer.master_strain);
+      if (master && !titleMetadata(master.canonical_name)) return null;
+      if (offer.raw_scanned_product_name && offer.raw_scanned_product_name !== offer.product_name) {
+        parsed = readTitle({...offer, product_name: offer.raw_scanned_product_name}, index, resolveStrain) || parsed;
+      }
+    }
     if (!parsed) return null;
     const existing = existingIdentity(offer);
     const priorName = existing.displayStrain;
     const priorBrand = existing.displayBrand;
     const canonicalName = canonicalStrain(parsed.strain);
-    const parsedStrain = parsed.strain === 'Mixed Strains' ? null : resolveStrain(parsed.strain);
+    const hasSourceMetadata = titleMetadata(sourceTitle);
+    const parsedStrain = parsed.strain === 'Mixed Strains' ? null :
+      resolveStrain(parsed.strain) || (hasSourceMetadata ? findPublicStrain(canonicalName) : null);
     const strain = parsedStrain?.canonical_name || canonicalName;
     const master = findStrain(offer.master_strain);
     const priorKey = normalize(priorName);
-    const category = normalize(offer.category);
+    // The existing display parser can remove the type while leaving its potency value.
+    const hasTitleMetadata = titleMetadata(priorName) || (potencyAndType.test(sourceTitle)
+      && normalize(sourceTitle.replace(/\s+(?:hybrid|sativa|indica)$/i, '')) === priorKey);
     const hasFlowerSize = category === 'flower' && flowerSize.test(priorName);
     const hasPrerollLabel = /pre ?roll/.test(category) && (prerollLine.test(priorName)
       || (/^by\s+/i.test(priorName) && edgeBrand(priorName.replace(/^by\s+/i, ''), index, 'start')?.brand === parsed.brand));
@@ -208,14 +230,14 @@ export function menuIdentityResolver(directory, findStrain, existingIdentity) {
       .some(match => match?.brand === parsed.brand))
       || promotion.test(priorName) || formNoise.test(priorName) || unsafeHeading(priorName) || stickLine.test(priorName) || packSuffix.test(priorName)
       || /^(?:thc$|cannabis(?:\s+(?:co|company))?\b)/i.test(priorName)
-      || /\s\d+\.\d+$/.test(priorName) || blend.test(priorName) || hasFlowerSize || hasPrerollLabel
+      || hasTitleMetadata || /\s\d+\.\d+$/.test(priorName) || blend.test(priorName) || hasFlowerSize || hasPrerollLabel
       || (parsedStrain && parsed.brand && priorKey.endsWith(' ' + normalize(parsed.strain)));
     const hasTitleSize = category === 'flower' && flowerSize.test(offer.product_name);
     const explicitBlend = strain === 'Mixed Strains';
     const brandOnly = strain === 'Strain not specified';
     const named = Boolean(parsedStrain);
     const corrected = normalize(parsed.strain) === priorKey || normalize(strain) === priorKey || explicitBlend || brandOnly || hasFlowerSize || hasPrerollLabel
-      || (hasResidue && (named || promotion.test(priorName) || hasTitleSize || unsafeHeading(priorName) || stickLine.test(priorName) || packSuffix.test(priorName)
+      || (hasResidue && (named || hasTitleMetadata || promotion.test(priorName) || hasTitleSize || unsafeHeading(priorName) || stickLine.test(priorName) || packSuffix.test(priorName)
         || /^(?:vapes?|concentrates?)$/.test(category) || offer.product_name?.includes('|')));
     if (!corrected || (master && normalize(master.canonical_name) !== normalize(strain) && !hasResidue)) return null;
     if (strain === priorName && normalize(strain) === normalize(offer.strain)
