@@ -29,10 +29,9 @@ OUTPUT = DIST / "site-data.json"
 # must be a cultivar research URL, never a copied dispensary/menu URL.
 from master_config import master_sheet_id
 CANONICAL_STRAIN_SHEET_ID = master_sheet_id()
-MARKET_SOURCE_HOSTS = {
-    "visitgreengoods.com", "risecannabis.com", "blainedispensary.com",
-    "shop.minneorganix.com", "shop.mnthc.co", "thcminnesota.com",
-}
+SOURCE_RULES = json.loads(
+    (Path(__file__).resolve().parents[1] / "config" / "cultivar-source-rules.json").read_text(encoding="utf-8")
+)
 
 
 def validate_cultivar_sources(strains):
@@ -41,13 +40,12 @@ def validate_cultivar_sources(strains):
         if not url:
             continue  # Unknown is honest; never fill from a retail product URL.
         parsed = urlparse(url)
-        host = (parsed.hostname or "").lower().removeprefix("www.")
+        host = (parsed.hostname or "").lower().removeprefix("www.").removesuffix(".")
         path = parsed.path.lower()
-        if parsed.scheme not in ("http", "https") or not host:
+        if parsed.scheme not in ("http", "https") or not host or parsed.username or parsed.password:
             raise ValueError("Invalid genetics research source URL: " + str(record.get("strain")))
-        if (host.endswith(".dispensary.shop") or host in MARKET_SOURCE_HOSTS
-                or (host == "leafly.com" and path.startswith(("/shop", "/dispensary-info")))
-                or (host == "weedmaps.com" and path.startswith(("/brands", "/dispensaries", "/deliveries")))):
+        if (host in SOURCE_RULES["marketHosts"] or host.endswith(tuple(SOURCE_RULES["marketHostSuffixes"]))
+                or path.startswith(tuple(SOURCE_RULES["marketPaths"].get(host, [])))):
             raise ValueError("Retail market URL found in cultivar research source: " + str(record.get("strain")))
 
 
