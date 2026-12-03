@@ -5,7 +5,7 @@ const simplify=s=>String(s||"").normalize("NFKD").toLowerCase().replace(/[\u0300
 const CATEGORY={flower:"Flower",preroll:"Preroll",concentrate:"Concentrates"};
 const numeric=n=>Number.isFinite(Number(n))&&Number(n)>0?Number(n):null;
 const prerollForm=/\b(?:pre ?rolls?|joints?|blunts?|hash holes?)\b/;
-const vapeForm=/\b(?:vapes?|vaporizers?|disposables?|cartridges?|carts?|aio)\b/;
+const vapeForm=/\b(?:vapes?|vaporizers?|disposables?|cartridges?|carts?|aio|dispos?|vape pens?)\b/;
 const concentrateForm=/\b(?:concentrates?|extracts?|rosin|resin|wax|hash|shatter|badder|budder|diamonds|crumble|distillate|sauce|sugar|kief|dabs?|rso)\b/;
 const kodjoWilfunk=/kodjos\.dispensary\.shop\/rec\/flower\/pdp\/wilfunk-5-pack\//i;
 const isTincture=o=>/\btinctures?\b/i.test([o.category,o.product_form,o.product_name,o.raw_scanned_product_name].join(" "));
@@ -29,12 +29,24 @@ function typeOf(o){
   .join(" ").replace(/\b(?:add to|in) cart\b/g,"");
  if(prerollForm.test(c)||prerollForm.test(form)||prerollForm.test(title))return "Preroll";
  if(vapeForm.test(c)||vapeForm.test(form)||vapeForm.test(title))return "Vape";
- if(concentrateForm.test(c)||concentrateForm.test(form)||/\b(?:live resin|cured resin|live rosin|hash rosin|distillate|shatter|badder|budder|crumble|kief|rso|concentrates?)\b/.test(title))return "Concentrates";
+ if(concentrateForm.test(c)||concentrateForm.test(form)||/\b(?:resins?|rosins?|distillate|shatter|badder|budder|crumble|kief|rso|concentrates?)\b/.test(title))return "Concentrates";
  if(c.includes("flower")||c==="bud"||c==="buds"){
   // Dogwalkers sells pre-rolls. A Flower label alone cannot verify their format or pack weight.
   return canonicalBrand(o.brand||o.brand_family)==="Dogwalkers"?null:"Flower";
  }
  return null;
+}
+const extractPriceCategories = ["Rosin / Resin", "Distillate"];
+function extractTypeOf(offer, form=typeOf(offer)){
+ if(form!=="Vape"&&form!=="Concentrates")return null;
+ const label=[offer.extract_type,offer.category,offer.product_form,offer.product_variant,
+   offer.raw_scanned_product_name,offer.product_name,productSlug(offer.url)].map(simplify).join(" ");
+ if(/\bdistillates?\b/.test(label))return {category:"Distillate",inferred:false};
+ if(/\b(?:rosins?|resins?)\b/.test(label))return {category:"Rosin / Resin",inferred:false};
+ return {category:"Distillate",inferred:true};
+}
+function priceCategoryOf(offer, form=typeOf(offer)){
+ return extractTypeOf(offer,form)?.category||form;
 }
 const slashPack=/(?:^|[\s|])(\d+(?:\.\d+)?|\.\d+)\s*g\s*\/\s*(\d{1,2})\s*(?:pk|packs?|ct)\b/i;
 const fractionGram=/^([1-9]\d*)\s*\/\s*([1-9]\d*)\s*g(?:rams?)?\s+/i;
@@ -576,6 +588,7 @@ function canonicalBrand(name){
  if(key==="mischief"||key==="mischief cannabis")return "Mischief Cannabis";
  if(/^(float|float canna|float cannabis|float cannabis co|float canna co|float cannabis company)$/.test(key))return "Float Cannabis";
  if(/^(dizgo|dizgo collective)$/.test(key))return "Dizgo Collective";
+ if(/^(?:minnygrown|minny grow|minny grown)$/.test(key))return "Minny Grown";
  if(["rythm","rhythm","rythym"].includes(key))return "RYTHM";
  if(/^(flor|flor fina|flor fina cannabis|flor by florfina|flor fina by flor)$/.test(key))return "FLÖR";
  if(/^(r d farms|r d pharms|r and d farms|r and d pharms|rd farms|rd pharms)$/.test(key))return "R & D Farms";
@@ -659,13 +672,13 @@ function offerIdentity(o){
  const price=Number(o.price);
  const weight=o.pack.total;
  return [store,simplify(o.displayStrain),simplify(o.displayBrand),
-   o.displayType,weight===null?"unknown":String(weight),
+   o.displayType,priceCategoryOf(o,o.displayType),weight===null?"unknown":String(weight),
    Number.isFinite(price)?price.toFixed(2):"unknown",o.product_variant||"",offerVariant(o)].join("|");
 }
 // Minimum qualifying price captures per comparison group.
 const priceComparisonMinimums=Object.freeze({
- brand:Object.freeze({Flower:10,Preroll:10,Concentrates:5}),
- retailer:Object.freeze({Flower:0,Preroll:0,Concentrates:0}),
+ brand:Object.freeze({Flower:10,Preroll:10,Concentrates:5,"Rosin / Resin":5,Distillate:5}),
+ retailer:Object.freeze({Flower:0,Preroll:0,Concentrates:0,"Rosin / Resin":0,Distillate:0}),
 });
 // Ranking identity excludes price and capture timestamp: use the newest observed
 // price for each distinct store, product identity, form, weight and variant.
@@ -679,7 +692,8 @@ function rankPriceCaptures(offers,type,groupType,groupFor){
  if(minimum===undefined)return [];
  const groups=new Map();
  for(const offer of offers){
-  if(typeOf(offer)!==type)continue;
+  const form=typeOf(offer);
+  if((extractPriceCategories.includes(type)?priceCategoryOf(offer,form):form)!==type)continue;
   if(/^(?:hidden|removed|unavailable|inactive|out_of_stock)$/i.test(String(offer.availability_status||"")))continue;
   const price=numeric(offer.analytics_price)||numeric(offer.price);
   if(!price)continue;
@@ -958,5 +972,5 @@ function groupOffers(input){
  }
  return [...byKey.values()].sort((a,b)=>a.strain.localeCompare(b.strain)||a.brand.localeCompare(b.brand)||a.type.localeCompare(b.type));
 }
-return {typeOf,packOf,filterSize,cleanStrain,canonicalBrand,enriched,groupOffers,priceComparisonMinimums,rankPriceCaptures,isTincture};
+return {typeOf,extractTypeOf,priceCategoryOf,extractPriceCategories,packOf,filterSize,cleanStrain,canonicalBrand,enriched,groupOffers,priceComparisonMinimums,rankPriceCaptures,isTincture};
 });

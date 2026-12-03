@@ -160,3 +160,79 @@ test('menu title metadata does not create duplicate or unnamed strain cards', ()
     ['Example #18 (F2)', 'Glitter Bomb', "L'Orange", 'OMG', 'Orion', 'Top Gun'].sort());
   assert.equal(groups.find(group => group.strain === 'OMG').offers.length, 3);
 });
+
+test('mixed vape labels survive packaging cleanup without inventing a cultivar', () => {
+  const brand = 'Dizgo Collective';
+  const fixtures = [
+    ['Dizgo Live Rosin Cart .5g Gas Blend/Mixed Strains', 'Mixed Strains', 'Cart', 'Mixed Strains'],
+    ['Dizgo Mixed Strain | .5G Live Rosin Cart Only | Hybrid', 'Mixed Strains', undefined, 'Mixed Strains'],
+    ['Dizgo Collective Mixed | Rosin | .5g Cart | Dizgo', 'Mixed', '.5g Cart', 'Mixed Strains'],
+    ['Dizgo Cherry Kush | 1g | Live Resin Disposable', 'Cherry Kush', undefined, 'Cherry Kush'],
+    ['Dizgo Dizgo .5g Rosin Vape Cartridge', 'Dizgo .5g Rosin Vape Cartridge', undefined, null],
+  ];
+  const brands = [{name: brand, aliases: ['Dizgo']}];
+  const catalog = fixtures.map(([product_name, strain, menu_strain], i) => ({
+    id: String(i), retailer: 'Retailer', retailer_id: 'store', brand, strain, menu_strain, product_name,
+    category: 'Vape', package_g: i === 3 ? 1 : 0.5, price: 20, url: `https://example.com/products/vape-${i}`,
+  }));
+  const {catalog: published} = mergeCatalog({brands, catalog, retailers: []}, {
+    brands: [], strains: [{canonical_name: 'Cherry Kush'}], retailers: [], offers: [],
+  });
+  published.forEach((offer, i) => {
+    const cards = model.groupOffers([offer]);
+    const expected = fixtures[i][3];
+    assert.deepEqual(cards.map(card => card.strain), expected ? [expected] : []);
+    if (expected) assert.equal(cards[0].type, 'Vape');
+  });
+});
+
+test('vape and loose extract offers share comparable extract price groups', () => {
+  const make = (product_name, category, price, package_g = 1) => ({
+    product_name, category, price, package_g, strain: 'Example Cultivar',
+    retailer: 'Example Store', brand: 'Example Brand',
+  });
+  const items = [
+    make('Example Live Rosin Disposable 0.5g', 'Vape', 30, 0.5),
+    make('Example Cured Resin', 'Concentrates', 40),
+    make('Example Rosin', 'Concentrates', 55),
+    make('Example Live Resin Cart', 'Vape', 50),
+    make('Example Resin', 'Concentrates', 45),
+    make('Example Distillate 1g with live resin terpenes', 'Vape', 35),
+    make('Example 1g Disposable', 'Vape', 25),
+    make('Example Concentrate', 'Concentrates', 30),
+    make('Example Live Rosin Infused Pre-Roll', 'Preroll', 15),
+  ];
+  assert.deepEqual(items.map(offer => model.priceCategoryOf(offer)), [
+    'Rosin / Resin', 'Rosin / Resin', 'Rosin / Resin', 'Rosin / Resin', 'Rosin / Resin',
+    'Distillate', 'Distillate', 'Distillate', 'Preroll',
+  ]);
+  assert.equal(model.typeOf(items[0]), 'Vape');
+  assert.equal(model.typeOf(items[1]), 'Concentrates');
+  assert.equal(model.extractTypeOf(items[5]).inferred, false);
+  assert.equal(model.extractTypeOf(items[6]).inferred, true);
+  const distinct = items.map((offer, i) => ({
+    ...offer, menu_strain: 'Cultivar ' + i,
+  }));
+  const rank = type => model.rankPriceCaptures(distinct, type, 'retailer', () => ({key: 'store', name: 'Example Store'}));
+  assert.deepEqual(rank('Rosin / Resin'), [{name: 'Example Store', count: 5, avg: 50}]);
+  assert.deepEqual(rank('Distillate'), [{name: 'Example Store', count: 3, avg: 30}]);
+});
+
+test('Minny Grown disposable labels preserve the named cultivar and default unspecified extract', () => {
+  const brand = 'Minny Grown';
+  const fixtures = [
+    ['Minny Grown Minny Grown Disposable - AK-47 1g', 'AK-47'],
+    ['Minny Grown Minny Grown OG Kush Hybrid Dispo 1G', 'OG Kush'],
+    ['Minny Grow Blue Dream Disposable 1G Vape', 'Blue Dream'],
+  ];
+  const brands = [{name: brand, aliases: ['Minny Grow', 'Minnygrown']}];
+  const strains = fixtures.map(([, canonical_name]) => ({canonical_name}));
+  const catalog = fixtures.map(([product_name], i) => ({
+    id: String(i), retailer: 'Retailer', retailer_id: 'store', brand: i===2?'Minny Grow':brand,
+    strain: product_name, product_name, category: 'Vape', package_g: 1, price: 20,
+    url: `https://example.com/products/disposable-${i}`,
+  }));
+  const result = mergeCatalog({brands, catalog, retailers: []}, {brands: [], strains, retailers: [], offers: []});
+  assert.deepEqual(result.catalog.map(offer => model.enriched(offer).displayStrain), fixtures.map(([,strain])=>strain));
+  assert.ok(result.catalog.every(offer => model.enriched(offer).displayBrand===brand && model.extractTypeOf(offer).inferred));
+});

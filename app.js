@@ -1,4 +1,4 @@
-(()=>{'use strict';const $=id=>document.getElementById(id);const key='mntrees_listings_v1',snapkey='mntrees_snapshots_v1';let strainGenetics=[],listings=[],snapshots=[],localOverride=false,trackedStoreTargets=null,retailerDirectory=[],offerHistory={previous:null,current:null};try{listings=JSON.parse(localStorage.getItem(key)||'[]');localOverride=localStorage.getItem('mntrees_local_override')==='yes';if(!localOverride)listings=[];snapshots=JSON.parse(localStorage.getItem(snapkey)||'[]');offerHistory=JSON.parse(localStorage.getItem('mntrees_offer_history_v1')||'{"previous":null,"current":null}')}catch{}const publicSnapshot=fetch('./data/site-data.json',{cache:'no-store'}).then(async response=>{if(!response.ok)throw Error('Unified site data unavailable');const data=await response.json();if(data.schema_version!==1||!Array.isArray(data.catalog)||!Array.isArray(data.retailers))throw Error('Invalid unified site data');return data});const money=n=>Number.isFinite(n)?'$'+n.toFixed(2):'—';const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function msg(s){$('message').textContent=s;$('message').hidden=false;setTimeout(()=>{$('message').hidden=true},6000)}function parseCSV(raw){const rows=[];let row=[],cell='',q=false;for(let i=0;i<raw.length;i++){const c=raw[i];if(q&&c==='"'&&raw[i+1]==='"'){cell+='"';i++}else if(c==='"'){q=!q}else if(!q&&c===','){row.push(cell);cell=''}else if(!q&&(c==='\n'||c==='\r')){if(c==='\r'&&raw[i+1]==='\n')i++;row.push(cell);if(row.some(x=>x.trim()))rows.push(row);row=[];cell=''}else cell+=c}row.push(cell);if(row.some(x=>x.trim()))rows.push(row);if(!rows.length)return[];const heads=rows.shift().map((x,i)=>(i===0?x.replace(/^﻿/,''):x).trim().toLowerCase());return rows.map(r=>Object.fromEntries(heads.map((h,i)=>[h,r[i]||''])))}function norm(o,i){return {id:String(o.id||i),retailer:String(o.retailer||o.store||'').trim(),retailer_id:String(o.retailer_id||'').trim(),strain:String(o.strain||o.product_name||'').trim(),master_strain:String(o.master_strain||'').trim(),menu_strain:String(o.menu_strain||'').trim(),menu_brand:String(o.menu_brand||'').trim(),strain_match_status:String(o.strain_match_status||'').trim(),brand:String(o.brand||'').trim(),brand_family:String(o.brand_family||o.brand||'').trim(),product_family_decision:String(o.product_family_decision||'').trim(),reviewed_identity:o.reviewed_identity===true,pack_count:o.pack_count,product_variant:String(o.product_variant||'').trim(),raw_scanned_product_name:String(o.raw_scanned_product_name||'').trim(),product_form:String(o.product_form||'').trim(),product_name:String(o.product_name||'').trim(),product_family:String(o.product_family||o.strain||'').trim(),category:String(o.category||'').trim(),package_g:Number(o.package_g||o.grams||0),price:Number(o.price||0),analytics_price:Number(o.analytics_price||o.price||0),city:String(o.city||'').trim(),state:String(o.state||'MN').trim(),url:String(o.url||'').trim(),checked_at:String(o.checked_at||'').trim(),address:String(o.address||'').trim(),strain_type:String(o.strain_type||o.strainType||o.classification||'').trim(),source_method:String(o.source_method||''),availability_status:String(o.availability_status||'listed')}}function valid(o){return o.retailer&&o.strain&&Number.isFinite(o.price)&&o.price>0}function persist(){localStorage.setItem(key,JSON.stringify(listings));localStorage.setItem('mntrees_local_override','yes');localOverride=true}function choices(id,vals){const el=$(id),old=el.value;el.replaceChildren(new Option('All '+({category:'categories',brand:'brands',store:'retailers',size:'sizes',strainType:'strain types'}[id]),''));[...new Set(vals.filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b))).forEach(x=>el.add(new Option(x,x)));el.value=[...el.options].some(o=>o.value===old)?old:''}function metricValues(source=listings){
+(()=>{'use strict';const $=id=>document.getElementById(id);const key='mntrees_listings_v1',snapkey='mntrees_snapshots_v1';let strainGenetics=[],listings=[],snapshots=[],localOverride=false,trackedStoreTargets=null,retailerDirectory=[],offerHistory={previous:null,current:null};try{listings=JSON.parse(localStorage.getItem(key)||'[]');localOverride=localStorage.getItem('mntrees_local_override')==='yes';if(!localOverride)listings=[];snapshots=JSON.parse(localStorage.getItem(snapkey)||'[]');offerHistory=JSON.parse(localStorage.getItem('mntrees_offer_history_v1')||'{"previous":null,"current":null}')}catch{}const publicSnapshot=fetch('./data/site-data.json',{cache:'no-store'}).then(async response=>{if(!response.ok)throw Error('Unified site data unavailable');const data=await response.json();if(data.schema_version!==1||!Array.isArray(data.catalog)||!Array.isArray(data.retailers))throw Error('Invalid unified site data');return data});const money=n=>Number.isFinite(n)?'$'+n.toFixed(2):'—';const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));function msg(s){$('message').textContent=s;$('message').hidden=false;setTimeout(()=>{$('message').hidden=true},6000)}function parseCSV(raw){const rows=[];let row=[],cell='',q=false;for(let i=0;i<raw.length;i++){const c=raw[i];if(q&&c==='"'&&raw[i+1]==='"'){cell+='"';i++}else if(c==='"'){q=!q}else if(!q&&c===','){row.push(cell);cell=''}else if(!q&&(c==='\n'||c==='\r')){if(c==='\r'&&raw[i+1]==='\n')i++;row.push(cell);if(row.some(x=>x.trim()))rows.push(row);row=[];cell=''}else cell+=c}row.push(cell);if(row.some(x=>x.trim()))rows.push(row);if(!rows.length)return[];const heads=rows.shift().map((x,i)=>(i===0?x.replace(/^﻿/,''):x).trim().toLowerCase());return rows.map(r=>Object.fromEntries(heads.map((h,i)=>[h,r[i]||''])))}function norm(o,i){return {id:String(o.id||i),retailer:String(o.retailer||o.store||'').trim(),retailer_id:String(o.retailer_id||'').trim(),strain:String(o.strain||o.product_name||'').trim(),master_strain:String(o.master_strain||'').trim(),menu_strain:String(o.menu_strain||'').trim(),menu_brand:String(o.menu_brand||'').trim(),strain_match_status:String(o.strain_match_status||'').trim(),brand:String(o.brand||'').trim(),brand_family:String(o.brand_family||o.brand||'').trim(),product_family_decision:String(o.product_family_decision||'').trim(),reviewed_identity:o.reviewed_identity===true,pack_count:o.pack_count,product_variant:String(o.product_variant||'').trim(),extract_type:String(o.extract_type||'').trim(),raw_scanned_product_name:String(o.raw_scanned_product_name||'').trim(),product_form:String(o.product_form||'').trim(),product_name:String(o.product_name||'').trim(),product_family:String(o.product_family||o.strain||'').trim(),category:String(o.category||'').trim(),package_g:Number(o.package_g||o.grams||0),price:Number(o.price||0),analytics_price:Number(o.analytics_price||o.price||0),city:String(o.city||'').trim(),state:String(o.state||'MN').trim(),url:String(o.url||'').trim(),checked_at:String(o.checked_at||'').trim(),address:String(o.address||'').trim(),strain_type:String(o.strain_type||o.strainType||o.classification||'').trim(),source_method:String(o.source_method||''),availability_status:String(o.availability_status||'listed')}}function valid(o){return o.retailer&&o.strain&&Number.isFinite(o.price)&&o.price>0}function persist(){localStorage.setItem(key,JSON.stringify(listings));localStorage.setItem('mntrees_local_override','yes');localOverride=true}function choices(id,vals){const el=$(id),old=el.value;el.replaceChildren(new Option('All '+({category:'categories',brand:'brands',store:'retailers',size:'sizes',strainType:'strain types'}[id]),''));[...new Set(vals.filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b))).forEach(x=>el.add(new Option(x,x)));el.value=[...el.options].some(o=>o.value===old)?old:''}function metricValues(source=listings){
  const visible=source.filter(x=>catalog.typeOf(x));
  const active=visible.filter(x=>x.availability_status!=='coming_soon');
  const flower=active.filter(x=>catalog.typeOf(x)==='Flower');
@@ -6,12 +6,17 @@
  const eighth=flower.filter(x=>x.package_g===3.5);
  const ounce=flower.filter(x=>x.package_g===28);
  const preroll=active.filter(x=>catalog.typeOf(x)==='Preroll'&&x.package_g===1);
- const concentrates=active.filter(x=>catalog.typeOf(x)==='Concentrates'&&Number.isFinite(x.package_g)&&x.package_g>0&&Number.isFinite(x.price)&&x.price>0);
+ const extracts=Object.fromEntries(catalog.extractPriceCategories.map(type=>[type,[]]));
+ for(const offer of active){
+  const extract=catalog.extractTypeOf(offer);
+  if(extract&&Number.isFinite(offer.package_g)&&offer.package_g>0&&Number.isFinite(offer.price)&&offer.price>0)
+   extracts[extract.category].push(offer);
+ }
  const effective=x=>Number.isFinite(x.analytics_price)&&x.analytics_price>0?x.analytics_price:x.price;
  const avg=a=>a.length?a.reduce((v,x)=>v+effective(x),0)/a.length:null;
- return {visible,flowerPriced,eighth,ounce,preroll,concentrates,
+ return {visible,flowerPriced,eighth,ounce,preroll,extracts,
    values:[flowerPriced.length?flowerPriced.reduce((v,x)=>v+effective(x)/x.package_g,0)/flowerPriced.length:null,avg(eighth),avg(ounce),avg(preroll),
-     (eighth.length+ounce.length)?[...eighth,...ounce].reduce((v,x)=>v+effective(x)/x.package_g*453.592,0)/(eighth.length+ounce.length):null,concentrates.length?concentrates.reduce((v,x)=>v+effective(x)/x.package_g,0)/concentrates.length:null]};
+     (eighth.length+ounce.length)?[...eighth,...ounce].reduce((v,x)=>v+effective(x)/x.package_g*453.592,0)/(eighth.length+ounce.length):null,...catalog.extractPriceCategories.map(type=>{const rows=extracts[type];return rows.length?rows.reduce((v,x)=>v+effective(x)/x.package_g,0)/rows.length:null})]};
 }
 function metrics(filtered){
  const data=metricValues(filtered);
@@ -20,8 +25,9 @@ function metrics(filtered){
  ['Average ounce (28 g)',data.values[2],data.ounce.length+' qualifying listings'],
  ['1g preroll average',data.values[3],data.preroll.length+' qualifying listings'],
  ['Flower pound equivalent',data.values[4],data.eighth.length+' eighths + '+data.ounce.length+' ounces · extrapolated'],
- ['Concentrates average / g',data.values[5],data.concentrates.length+' weight-verified concentrate listings · mean of SKU $/g']];
- const dated=snapshots.filter(x=>x&&Array.isArray(x.metrics)&&x.metrics.length===4&&x.date);
+ ...catalog.extractPriceCategories.map((type,i)=>[type+' average / g',data.values[5+i],
+  data.extracts[type].length+' weight-listed offers'+(type==='Distillate'?' · includes unspecified extracts':'')])];
+ const dated=snapshots.filter(x=>x&&Array.isArray(x.metrics)&&x.metrics.length===fields.length&&x.date);
  const current=dated.length?dated[dated.length-1]:null;
  const prior=dated.length>1?dated[dated.length-2]:null;
  const comparable=Boolean(current&&prior&&current.date!==prior.date&&!($('search').value.trim()||['category','brand','store','size','strainType'].some(id=>$(id).value)));
@@ -35,7 +41,7 @@ function metrics(filtered){
    const label=(change>0?'+':'')+change.toFixed(1)+'%';
    return '<span class="trend-line '+cls+'" title="'+esc('Change between saved snapshots: '+prior.date+' and '+current.date)+'" aria-label="'+esc('Price trend '+label)+'">'+arrow+' '+esc(label)+'</span>';
  };
- $('metrics').innerHTML=fields.map((x,i)=>'<div class="metric"><span>'+esc(x[0])+'</span><strong>'+money(Number.isFinite(x[1])?x[1]:NaN)+'</strong><span>'+esc(x[2])+'</span>'+(i===0?'':trend(i-1))+'</div>').join('');
+ $('metrics').innerHTML=fields.map((x,i)=>'<div class="metric"><span>'+esc(x[0])+'</span><strong>'+money(Number.isFinite(x[1])?x[1]:NaN)+'</strong><span>'+esc(x[2])+'</span>'+(i===0?'':trend(i))+'</div>').join('');
  $('heroCount').textContent=data.visible.length.toLocaleString()+' listings';
  $('heroStores').textContent=new Set(data.visible.map(x=>x.retailer)).size+' retailers with advertised offers'+(retailerDirectory.length?' · '+retailerDirectory.length+' retailers in directory':'')+(trackedStoreTargets?' · '+trackedStoreTargets+' menu URLs monitored':'')+' · '+(current?'Last snapshot '+current.date:'No comparable trend snapshot');
  $('dataState').textContent=listings.length?(localOverride?'Local test import (this browser only)':'Published menu snapshot · not live inventory'):'Waiting for verified retailer data';
@@ -135,6 +141,8 @@ function renderComparisons(input){
     }
     const link=/^https:\/\//i.test(o.url)?'<a class="offer-link" href="'+esc(o.url)+'" target="_blank" rel="noopener noreferrer">Check retailer menu ›</a>':'<span class="offer-link unavailable">Menu link unavailable</span>';
     const ppg=o.pack.total>0?money(o.price/o.pack.total)+'/g':'Price per gram unavailable';
+    const extract=catalog.extractTypeOf(o,o.displayType);
+    const extractLabel=extract?' · '+extract.category+(extract.inferred?' (assumed)':''):'';
     const note=o.pack.inconsistent?' <span class="offer-warning">Weight needs review</span>':'';
     const coming=active(o)?'':' <span class="offer-warning">Coming soon</span>';
     const matchKey=v=>String(v||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
@@ -142,7 +150,7 @@ function renderComparisons(input){
     const store=storeMatches.length===1?storeMatches[0]:null;
     const address=store&&String(store.map_address||store.address||'').trim();
     const locationPreview=address?'<button type="button" class="retailer-preview-trigger" data-retailer-address="'+esc(address)+'" data-retailer-name="'+esc(o.retailer)+'" data-retailer-id="'+esc(o.retailer_id)+'" aria-label="Preview location of '+esc(o.retailer)+'">'+esc(o.retailer)+' <span class="location-hint">⌖ Map</span></button>':'<span class="compact-retailer">'+esc(o.retailer)+'</span>';
-    return '<div class="compact-offer"><div class="compact-offer-meta">'+esc(o.displayBrand)+' · '+esc(o.displayType)+(o.product_variant?' · '+esc(o.product_variant):'')+'</div><div class="compact-offer-main"><div class="compact-retailer-wrap">'+locationPreview+coming+'</div><div class="compact-price">'+money(o.price)+offerTrend+'</div></div><div class="compact-offer-main compact-subline"><span>'+esc(o.city||'Minnesota')+(o.pack.total?' · '+esc(String(o.pack.total))+' g':' · weight not listed')+(o.reviewed_identity&&o.pack.packLabel?' · '+esc(o.pack.packLabel):'')+'</span><span>'+esc(ppg)+'</span></div>'+note+link+'</div>';
+    return '<div class="compact-offer"><div class="compact-offer-meta">'+esc(o.displayBrand)+' · '+esc(o.displayType)+esc(extractLabel)+(o.product_variant?' · '+esc(o.product_variant):'')+'</div><div class="compact-offer-main"><div class="compact-retailer-wrap">'+locationPreview+coming+'</div><div class="compact-price">'+money(o.price)+offerTrend+'</div></div><div class="compact-offer-main compact-subline"><span>'+esc(o.city||'Minnesota')+(o.pack.total?' · '+esc(String(o.pack.total))+' g':' · weight not listed')+(o.reviewed_identity&&o.pack.packLabel?' · '+esc(o.pack.packLabel):'')+'</span><span>'+esc(ppg)+'</span></div>'+note+link+'</div>';
   };
   const summary=geneticsSummary(g.strain);
   const hasGeneticsReference=summary.entries.some(x=>profileFields.some(field=>x[field]));
@@ -483,8 +491,9 @@ function render(){
  for(const o of enriched)o.displayStrainType=['Flower','Preroll'].includes(o.displayType)?strainTypeFor(o,consensus):'';
 
  const category=$("category"),selectedCategory=category.value;
- category.replaceChildren(new Option("All types",""),...["Flower","Preroll","Concentrates","Vape"].map(x=>new Option(x,x)));
- category.value=["Flower","Preroll","Concentrates","Vape"].includes(selectedCategory)?selectedCategory:"";
+ const categories=["Flower","Preroll",...catalog.extractPriceCategories,"Vape","Concentrates"];
+ category.replaceChildren(new Option("All types",""),...categories.map(x=>new Option(x,x)));
+ category.value=categories.includes(selectedCategory)?selectedCategory:"";
  choices('brand',enriched.map(x=>x.displayBrand));
  if(brandDeepLinkPending && enriched.length){
   const normalizeBrand=x=>String(x||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase();
@@ -527,7 +536,7 @@ function render(){
  }
  const term=$('search').value.trim().toLowerCase();
  const filtered=enriched.filter(o=>[o.displayStrain,o.displayBrand,o.retailer,o.city,o.strain,o.product_name,[o.displayStrain,o.product_variant].join(' ')].some(v=>String(v||'').toLowerCase().includes(term))
-   &&(!$('category').value||o.displayType===$('category').value)
+   &&(!category.value||o.displayType===category.value||catalog.priceCategoryOf(o,o.displayType)===category.value)
    &&(!$('brand').value||o.displayBrand===$('brand').value)
    &&(retailerLink ? matchesRetailerLink(o) : (!$('store').value||o.retailer===$('store').value))
    &&(!$('size').value||catalog.filterSize(o)===$('size').value)
@@ -564,8 +573,9 @@ try{const dat=(await publicSnapshot).catalog;if(!Array.isArray(dat)||!dat.length
    offerHistory={previous:offerHistory&&offerHistory.current||null,current:{signature,date:new Date().toISOString(),prices:newPrices}};
    try{localStorage.setItem('mntrees_offer_history_v1',JSON.stringify(offerHistory))}catch{}
  }
- if(!snapshots.some(x=>x.source==='published_catalog'&&x.signature===signature)){
-   snapshots.push({date:new Date().toISOString(),source:'published_catalog',signature,count:listings.length,metrics:metricValues().values});
+ const publishedMetrics=metricValues().values;
+ if(!snapshots.some(x=>x.source==='published_catalog'&&x.signature===signature&&x.metrics?.length===publishedMetrics.length)){
+   snapshots.push({date:new Date().toISOString(),source:'published_catalog',signature,count:listings.length,metrics:publishedMetrics});
    snapshots=snapshots.slice(-48);
    try{localStorage.setItem(snapkey,JSON.stringify(snapshots))}catch{}
  }
