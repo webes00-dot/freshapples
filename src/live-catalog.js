@@ -1,6 +1,7 @@
 import catalogModel from '../catalog-model.js';
 import reviewedMenuIdentities from '../collector/config/reviewed_menu_identities.json' with { type: 'json' };
 import { menuIdentityResolver } from './menu-title.js';
+import cultivarSourceRules from '../config/cultivar-source-rules.json' with { type: 'json' };
 
 const normalize = value => String(value ?? '').normalize('NFKD')
   .replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -16,6 +17,54 @@ function httpUrl(value) {
   } catch {
     return '';
   }
+}
+
+function cultivarReference(value) {
+  const source = httpUrl(value);
+  if (!source) return '';
+  const url = new URL(source);
+  const host = url.hostname.toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
+  const marketPaths = Object.hasOwn(cultivarSourceRules.marketPaths, host) ? cultivarSourceRules.marketPaths[host] : [];
+  if (cultivarSourceRules.marketHosts.includes(host)
+      || cultivarSourceRules.marketHostSuffixes.some(suffix => host.endsWith(suffix))
+      || marketPaths.some(path => url.pathname.toLowerCase().startsWith(path))) {
+    return '';
+  }
+  return source;
+}
+
+function reviewedListingFields(offer) {
+  return {
+    ...values({
+      raw_scanned_product_name: offer.raw_scanned_product_name,
+      product_form: offer.product_form,
+      product_variant: offer.product_variant,
+      strain_type: offer.strain_type,
+      ...(reviewed(offer) && {
+        strain: offer.strain, master_strain: offer.master_strain, menu_strain: offer.menu_strain,
+        brand: offer.brand, brand_family: offer.brand_family, menu_brand: offer.menu_brand,
+        product_family: offer.product_family, product_family_decision: offer.product_family_decision,
+        parent_company: offer.parent_company,
+      }),
+    }),
+    ...(hasReviewedIdentity(offer) && {reviewed_identity: true}),
+    ...(Number.isSafeInteger(offer.pack_count) && offer.pack_count > 0 && {pack_count: offer.pack_count}),
+  };
+}
+
+function scannerObservation(row, offer) {
+  return {
+    price: row.price_cents / 100,
+    analytics_price: row.price_cents / 100,
+    checked_at: row.observed_at,
+    observation_source_url: row.source_url,
+    source_method: offer.source_method ?? undefined,
+    source_reference: undefined,
+    price_selection: offer.price_selection ?? undefined,
+    stock_status: 'not_verified',
+    record_status: 'source_observed',
+    superseded_observation: undefined,
+  };
 }
 
 function directoryIndex(rows, nameField) {
@@ -38,7 +87,8 @@ function urlIdentity(value) {
 }
 
 const productPage = url => /\/(products?\/|pdp\/)/i.test(url);
-const reviewed = offer => offer.reviewed_identity || offer.product_family_decision === 'owner_confirmed_exact_listing';
+const hasReviewedIdentity = offer => offer.reviewed_identity === true || offer.reviewed_identity === 1;
+const reviewed = offer => hasReviewedIdentity(offer) || offer.product_family_decision === 'owner_confirmed_exact_listing';
 
 function reviewedMenuIdentity(url) {
   const match = urlIdentity(url).match(/^([^/]+)\/(?:rec|med)\/[^/]+\/pdp\/[^/]+\/v\/([^/]+)$/i);
@@ -183,14 +233,22 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
   for (const entry of snapshot.strain_genetics || []) {
     const key = normalize(entry.strain);
     if (!genetics.has(key)) genetics.set(key, []);
-    genetics.get(key).push(entry);
+    if (entry.source_url && !cultivarReference(entry.source_url)) {
+      const {source_url, source, ...profile} = entry;
+      genetics.get(key).push(profile);
+    } else {
+      genetics.get(key).push(entry);
+    }
   }
   const strainTypes = {...snapshot.strain_types};
   const references = {...snapshot.strain_profile_references};
+  for (const [name, reference] of Object.entries(references)) {
+    if (reference?.url && !cultivarReference(reference.url)) delete references[name];
+  }
   for (const row of strains) {
     const key = normalize(row.canonical_name);
     const entries = genetics.get(key) || [];
-    const source = httpUrl(row.reference_url);
+    const source = cultivarReference(row.reference_url);
     const classification = row.classification || row.indica_sativa;
     if (classification) {
       for (const name of [row.canonical_name, ...aliases(row.aliases)]) strainTypes[name.toLowerCase()] = classification;
@@ -199,10 +257,17 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
     const publicFields = values({
       classification, indica_sativa: classification, parent1: row.parent1, parent2: row.parent2,
       breeder: row.breeder, terpenes: row.terpenes, flowering_time: row.flowering_time,
-      children: row.known_children, note: row.notes, source_url: source, source: row.reference_name,
+      children: row.known_children, note: row.notes,
+      ...(source && {source_url: source, source: row.reference_name || new URL(source).hostname}),
     });
     if (Object.keys(publicFields).length) {
-      genetics.set(key, [{...entries[0], strain: row.canonical_name, ...publicFields}, ...entries.slice(1)]);
+      const profile = {strain: row.canonical_name, ...publicFields};
+      const sameSource = source ? entries.findIndex(entry => entry.source_url === source) : -1;
+      if (sameSource !== -1) {
+        genetics.set(key, entries.map((entry, index) => index === sameSource ? {...entry, ...profile} : entry));
+      } else {
+        genetics.set(key, [...entries, profile]);
+      }
     }
   }
 
@@ -210,6 +275,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
     const retailer = catalogRetailers.get(offer.retailer_id);
     const reviewedIdentity = reviewedMenuIdentity(offer.url);
     const brand = findBrand(reviewedIdentity?.brand || offer.brand_family) || findBrand(offer.brand);
+    const keepReviewedFields = reviewed(offer) && !reviewedIdentity;
     const menuIdentity = reviewedIdentity || readMenuIdentity(offer);
     const strain = findStrain(menuIdentity?.strain || offer.master_strain || offer.strain);
     const title = normalize(offer.product_name);
@@ -220,14 +286,14 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
       ...(reviewedIdentity ? {reviewed_identity: true} : {}),
       ...values({
         retailer: retailer?.name, address: retailer?.address,
-        master_strain: strain?.canonical_name,
-        strain_type: reviewedIdentity?.strain_type || strain?.classification || strain?.indica_sativa,
-        brand: menuIdentity?.brand || brand?.canonical_name,
-        brand_family: reviewedIdentity && brand ? brand.canonical_name : menuIdentity?.brand || brand?.canonical_name,
+        master_strain: keepReviewedFields ? offer.master_strain : strain?.canonical_name,
+        strain_type: reviewedIdentity?.strain_type || (keepReviewedFields && offer.strain_type) || strain?.classification || strain?.indica_sativa,
+        brand: keepReviewedFields ? offer.brand : menuIdentity?.brand || brand?.canonical_name,
+        brand_family: keepReviewedFields ? offer.brand_family : reviewedIdentity && brand ? brand.canonical_name : menuIdentity?.brand || brand?.canonical_name,
         parent_company: reviewedIdentity?.parent_company,
         menu_strain: menuIdentity?.strain,
         product_variant: offer.product_variant || variant,
-        menu_brand: menuIdentity?.brand || (brand && normalize(offer.brand) !== normalize(brand.canonical_name)
+        menu_brand: (keepReviewedFields && offer.menu_brand) || menuIdentity?.brand || (!keepReviewedFields && brand && normalize(offer.brand) !== normalize(brand.canonical_name)
           ? brand.canonical_name : ''),
       }),
     };
@@ -256,16 +322,25 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
       strain: offer.strain || offer.product_name, brand: offer.brand || '',
       product_name: offer.product_name, category: categoryOf(offer), package_g: offer.package_g,
       observed_brand: offer.observed_brand,
-      url: row.source_url, price: row.price_cents / 100, checked_at: row.observed_at,
-      source_id: offer.source_id, source_method: offer.source_method, stock_status: 'not_verified',
-      availability_status: 'listed', record_status: 'source_observed',
+      url: row.source_url, source_id: offer.source_id, availability_status: 'listed',
+      ...reviewedListingFields(offer),
+      ...scannerObservation(row, offer),
     });
     const key = listingKey(product);
     const index = productKeys.get(key);
     if (Number.isInteger(index)) {
       const current = catalog[index];
-      if ((current.checked_at || "") <= product.checked_at) {
-        catalog[index] = {...current, price: product.price, analytics_price: product.price, checked_at: product.checked_at};
+      const currentTime = Date.parse(current.checked_at);
+      const observedTime = Date.parse(product.checked_at);
+      const useObservation = Number.isFinite(observedTime)
+        && (!Number.isFinite(currentTime) || observedTime > currentTime);
+      const useReviewedIdentity = reviewed(product) && !reviewed(current);
+      if (useObservation || useReviewedIdentity) {
+        catalog[index] = {
+          ...current,
+          ...(useReviewedIdentity && reviewedListingFields(product)),
+          ...(useObservation && scannerObservation(row, offer)),
+        };
       }
     } else {
       if (key && !productKeys.has(key)) productKeys.set(key, catalog.length);

@@ -21,8 +21,11 @@ ON CONFLICT(offer_key) DO UPDATE SET
     price_cents = excluded.price_cents,
     source_url = excluded.source_url,
     public_json = CASE WHEN json_extract(scanner_offers.public_json, '$.reviewed_identity') IS 1
-        THEN json_set(scanner_offers.public_json, '$.checked_at', excluded.observed_at,
-            '$.price_cents', excluded.price_cents)
+        THEN json_patch(scanner_offers.public_json, json_object(
+            'checked_at', excluded.observed_at,
+            'price_cents', excluded.price_cents,
+            'source_method', json_extract(excluded.public_json, '$.source_method'),
+            'price_selection', json_extract(excluded.public_json, '$.price_selection')))
         ELSE json_patch(excluded.public_json,
             json_object('first_seen_at', json_extract(scanner_offers.public_json, '$.first_seen_at')))
     END

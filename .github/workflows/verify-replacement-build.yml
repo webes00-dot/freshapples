@@ -12,8 +12,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Build from replacement repository only
         run: bash build.sh
+      - name: Test catalog publication
+        run: node --test collector/tests/*.test.mjs
       - name: Verify required assets and active bindings
         run: |
           python3 - <<'PY'

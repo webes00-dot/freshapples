@@ -1,0 +1,15 @@
+{
+  "marketHosts": [
+    "visitgreengoods.com",
+    "risecannabis.com",
+    "blainedispensary.com",
+    "shop.minneorganix.com",
+    "shop.mnthc.co",
+    "thcminnesota.com"
+  ],
+  "marketHostSuffixes": [".dispensary.shop"],
+  "marketPaths": {
+    "leafly.com": ["/shop", "/dispensary-info"],
+    "weedmaps.com": ["/brands", "/dispensaries", "/deliveries"]
+  }
+}
