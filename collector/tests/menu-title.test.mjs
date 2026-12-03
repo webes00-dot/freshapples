@@ -118,3 +118,41 @@ test('Twin Cities Cannabis Green Diesel listing uses cultivar, not package label
   assert.equal(offer.displayType, 'Flower');
   assert.equal(offer.pack.total, 3.5);
 });
+
+test('menu title metadata does not create duplicate or unnamed strain cards', () => {
+  const snapshot = {
+    brands: [{name: '&Shine'}, {name: 'Dizgo Collective'}, {name: 'Float Cannabis'}],
+    retailers: [],
+    strain_genetics: [{strain: 'OMG'}, {strain: "L'Orange"}, {strain: 'Orion'}, {strain: 'Glitter Bomb'}],
+    strain_profile_references: {'Top Gun': {}},
+  };
+  const fixtures = [
+    ['OMG (21.8%) Hybrid', 'OMG', '&Shine', .75],
+    ["L'ORANGE (18.7%) Sativa", "L'Orange", '&Shine', .75],
+    ['ORION (18.2) Hybrid', 'Orion', 'Dizgo Collective', 1],
+    ['Top Gun - 1g Total (3-pack)', 'Top Gun', 'Dizgo Collective', 1, 3],
+    ['1x1g Pre Rolls Glitter Bomb', 'Glitter Bomb', 'Float Cannabis', 1],
+    ['.5g x 5', 'Strain not specified', 'Float Cannabis', 2.5, 5],
+    ['.5g x 5', 'Glitter Bomb', 'Float Cannabis', 2.5, 5, 'Glitter Bomb | .5g x 5'],
+    ['Example #18 (F2)', 'Example #18 (F2)', 'Float Cannabis', 1],
+  ];
+  snapshot.catalog = fixtures.map(([product_name, , brand, package_g, , raw_scanned_product_name], i) => ({
+    product_name, strain: product_name, brand, package_g, raw_scanned_product_name,
+    master_strain: i === 0 || i === 3 ? product_name : undefined,
+    category: 'Preroll', retailer: 'Retailer', price: 14 + i, url: `https://example.com/products/item-${i}`,
+  }));
+  snapshot.catalog.push({
+    product_name: 'OMG', strain: 'OMG', brand: '&Shine', package_g: 3.5,
+    category: 'Flower', retailer: 'Retailer', price: 30,
+  });
+  const {catalog} = mergeCatalog(snapshot, {brands: [], strains: [], retailers: [], offers: []});
+  fixtures.forEach(([title, strain, brand, weight, count = null], i) => {
+    const offer = model.enriched(catalog[i]);
+    assert.deepEqual([offer.product_name, offer.displayStrain, offer.displayBrand, offer.pack.total, offer.pack.count],
+      [title, strain, brand, weight, count]);
+  });
+  const groups = model.groupOffers(catalog);
+  assert.deepEqual(groups.map(group => group.strain).sort(),
+    ['Example #18 (F2)', 'Glitter Bomb', "L'Orange", 'OMG', 'Orion', 'Top Gun'].sort());
+  assert.equal(groups.find(group => group.strain === 'OMG').offers.length, 2);
+});

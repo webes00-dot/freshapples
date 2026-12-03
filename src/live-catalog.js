@@ -160,6 +160,11 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
   const findStrain = directoryIndex(strains, 'canonical_name');
   const strainKeys = new Map();
   const publicStrains = Object.keys(snapshot.strain_profile_references || {}).map(canonical_name => ({canonical_name}));
+  const publicStrainsByName = directoryIndex([
+    ...publicStrains,
+    ...(snapshot.strain_genetics || []).filter(entry => entry.strain)
+      .map(entry => ({canonical_name: entry.strain})),
+  ], 'canonical_name');
   for (const row of [...strains, ...publicStrains]) {
     const canonical = findStrain(row.canonical_name) || row;
     const key = normalize(canonical.canonical_name).replaceAll(' ', '');
@@ -173,7 +178,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
     const candidate = strainKeys.get(key.replaceAll(' ', ''));
     if (candidate && normalize(candidate.canonical_name) !== key) return candidate;
   };
-  const readMenuIdentity = menuIdentityResolver([...catalogBrands.values()], findMenuStrain, catalogModel.enriched);
+  const readMenuIdentity = menuIdentityResolver([...catalogBrands.values()], findMenuStrain, catalogModel.enriched, publicStrainsByName);
   const genetics = new Map();
   for (const entry of snapshot.strain_genetics || []) {
     const key = normalize(entry.strain);
