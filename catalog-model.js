@@ -588,6 +588,7 @@ function canonicalBrand(name){
  if(key==="mischief"||key==="mischief cannabis")return "Mischief Cannabis";
  if(/^(float|float canna|float cannabis|float cannabis co|float canna co|float cannabis company)$/.test(key))return "Float Cannabis";
  if(/^(dizgo|dizgo collective)$/.test(key))return "Dizgo Collective";
+ if(/^(?:good green|good greens)$/.test(key))return "Good Greens";
  if(/^(?:minnygrown|minny grow|minny grown)$/.test(key))return "Minny Grown";
  if(["rythm","rhythm","rythym"].includes(key))return "RYTHM";
  if(/^(flor|flor fina|flor fina cannabis|flor by florfina|flor fina by flor)$/.test(key))return "FLÖR";

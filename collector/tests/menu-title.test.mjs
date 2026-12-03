@@ -236,3 +236,18 @@ test('Minny Grown disposable labels preserve the named cultivar and default unsp
   assert.deepEqual(result.catalog.map(offer => model.enriched(offer).displayStrain), fixtures.map(([,strain])=>strain));
   assert.ok(result.catalog.every(offer => model.enriched(offer).displayBrand===brand && model.extractTypeOf(offer).inferred));
 });
+
+test('Good Green alias joins Good Greens in the filter and ranking without double counting', () => {
+  const rows = Array.from({length: 10}, (_, i) => ({
+    retailer: 'Example Retailer', retailer_id: 'example', menu_strain: 'Cultivar ' + i,
+    brand: i % 2 ? 'Good Green' : 'Good Greens', category: 'Flower', package_g: 3.5,
+    price: 35, checked_at: '2026-12-01T10:00:00Z',
+  }));
+  rows.push({...rows[0], brand: 'Good Green', menu_brand: 'Good Green', price: 42,
+    checked_at: '2026-12-02T10:00:00Z'});
+  assert.deepEqual([...new Set(rows.map(row => model.enriched(row).displayBrand))], ['Good Greens']);
+  assert.deepEqual(model.rankPriceCaptures(rows, 'Flower', 'brand', offer => ({
+    key: offer.displayBrand.toLowerCase(), name: offer.displayBrand,
+  })), [{name: 'Good Greens', count: 10, avg: 10.2}]);
+  assert.equal(model.canonicalBrand('Green Goods'), 'Green Goods');
+});
