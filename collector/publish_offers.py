@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Persist public menu listings and dated prices in the catalog database."""
 
+import argparse
 import json
 import os
 import time
@@ -11,6 +12,7 @@ from urllib.parse import urlencode, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 ENDPOINT = "https://mntrees.co/api/internal/scanner-offers"
+STATUS_ENDPOINT = ENDPOINT + "/status"
 FIELDS = (
     "id", "retailer", "store_id", "product_name", "strain", "brand", "category",
     "package_g", "url", "source_id", "source_method", "weight_status",
@@ -60,36 +62,48 @@ def workflow_token():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--status-file", type=Path, help="Publish a fresh scan summary and save its JSON here")
+    args = parser.parse_args()
+
     data = ROOT / "collector" / "data"
     scan = json.loads((data / "latest_scan.json").read_text())
     offers = json.loads((data / "candidate_products.json").read_text())
     rows = publishable_rows(scan, offers)
     if not rows:
         raise RuntimeError("The scan did not return any priced listings.")
-    token = workflow_token()
-    updated = recorded = unmapped = 0
+    request_json(urllib.request.Request(STATUS_ENDPOINT), attempts=18)
+    headers = {
+        "Authorization": f"Bearer {workflow_token()}",
+        "Content-Type": "application/json",
+        "User-Agent": "MNtrees-Scanner/1.0",
+    }
+    updated = added = recorded = unmapped = 0
     for start in range(0, len(rows), 100):
         request = urllib.request.Request(
             ENDPOINT, data=json.dumps(rows[start:start + 100]).encode(),
-            headers={
-                "Authorization": f"Bearer {token}",
-                "Content-Type": "application/json",
-                "User-Agent": "MNtrees-Scanner/1.0",
-            },
+            headers=headers,
         )
         result = request_json(request, attempts=8)
         updated += result["listings_written"]
+        added += result["listings_added"]
         recorded += result["price_observations"]
         unmapped += result["unmapped_listings"]
     print(json.dumps({
         "retailers_scanned": scan["targets_checked"],
         "retailers_with_offers": len({row["store_id"] for row in rows}),
         "priced_listings": len(rows), "listings_written": updated,
-        "price_observations": recorded,
+        "listings_added": added, "price_observations": recorded,
         "unmapped_listings": unmapped,
     }))
     if unmapped == len(rows):
         raise RuntimeError("No scanned listings matched a retailer in the catalog database.")
+
+    if args.status_file:
+        report = {"checked_at": scan["checked_at"], "listings_added": added}
+        request = urllib.request.Request(STATUS_ENDPOINT, data=json.dumps(report).encode(), headers=headers)
+        status = request_json(request, attempts=8)
+        args.status_file.write_text(json.dumps(status, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

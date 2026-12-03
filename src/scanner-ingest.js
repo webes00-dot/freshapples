@@ -12,7 +12,8 @@ INSERT INTO scanner_offers
     (offer_key, retailer_key, observed_at, price_cents, source_url, public_json)
 SELECT 'scanner:' || json_extract(value, '$.id'),
        json_extract(value, '$.store_id'), json_extract(value, '$.checked_at'),
-       json_extract(value, '$.price_cents'), json_extract(value, '$.url'), value
+       json_extract(value, '$.price_cents'), json_extract(value, '$.url'),
+       json_set(value, '$.first_seen_at', json_extract(value, '$.checked_at'))
 FROM json_each(?) j
 WHERE ${KNOWN_RETAILER}
 ON CONFLICT(offer_key) DO UPDATE SET
@@ -22,10 +23,20 @@ ON CONFLICT(offer_key) DO UPDATE SET
     public_json = CASE WHEN json_extract(scanner_offers.public_json, '$.reviewed_identity') IS 1
         THEN json_set(scanner_offers.public_json, '$.checked_at', excluded.observed_at,
             '$.price_cents', excluded.price_cents)
-        ELSE excluded.public_json
+        ELSE json_patch(excluded.public_json,
+            json_object('first_seen_at', json_extract(scanner_offers.public_json, '$.first_seen_at')))
     END
 WHERE excluded.observed_at > scanner_offers.observed_at
     AND excluded.retailer_key = scanner_offers.retailer_key
+`;
+
+// An accepted retry of the same batch reports the original insertions.
+const ADDITIONS = `
+SELECT count(*) AS count FROM json_each(?) j
+JOIN scanner_offers o ON o.offer_key = 'scanner:' || json_extract(j.value, '$.id')
+    AND o.retailer_key = json_extract(j.value, '$.store_id')
+WHERE ${KNOWN_RETAILER}
+    AND json_extract(o.public_json, '$.first_seen_at') = json_extract(j.value, '$.checked_at')
 `;
 
 const HISTORY = `
@@ -100,12 +111,14 @@ export async function scannerRun(request) {
   }
 }
 
+export const SCAN_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$/;
+
 function validRow(row) {
   if (!row || typeof row !== 'object') return false;
   const {id, store_id, checked_at, price_cents, url, product_name} = row;
   return typeof id === 'string' && /^[a-f0-9]{20}$/.test(id)
     && typeof store_id === 'string' && Boolean(store_id)
-    && typeof checked_at === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$/.test(checked_at)
+    && typeof checked_at === 'string' && SCAN_TIMESTAMP.test(checked_at)
     && Number.isInteger(price_cents) && price_cents > 0 && price_cents < 1_000_000
     && typeof url === 'string' && /^https?:\/\//.test(url)
     && typeof product_name === 'string' && Boolean(product_name);
@@ -128,13 +141,15 @@ export async function ingestScannerOffers(request, db) {
     return new Response('Invalid scan batch', {status: 400});
   }
   const batch = JSON.stringify(rows);
-  const [offers, observations, unmapped] = await db.batch([
+  const [offers, observations, unmapped, additions] = await db.batch([
     db.prepare(UPSERT).bind(batch),
     db.prepare(HISTORY).bind(batch, runId),
     db.prepare(UNMAPPED).bind(batch),
+    db.prepare(ADDITIONS).bind(batch),
   ]);
   return Response.json({
     listings_written: offers.meta.changes,
+    listings_added: additions.results[0].count,
     price_observations: observations.meta.changes,
     unmapped_listings: unmapped.results[0].count,
   });
