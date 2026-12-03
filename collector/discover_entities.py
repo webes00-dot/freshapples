@@ -19,6 +19,7 @@ from brand_aliases import canonical_brand
 from collector import ROOT, fetch, rows
 from flowhub_adapter import storefront_data
 from publish_offers import request_json, workflow_token
+from retailer_closures import is_closed_retailer
 
 HUB = "mncannabishub.com"
 SITEMAP = f"https://{HUB}/sitemaps/dispensaries.xml"
@@ -225,10 +226,12 @@ def discover_retailers(current, pages, *, delay=1):
 
 
 def target_rows(current, legacy):
-    targets = {row["license"]: row for row in legacy}
-    used_urls = {row["verified_direct_menu_url"].rstrip("/") for row in legacy}
+    targets = {row["license"]: row for row in legacy if not is_closed_retailer(row["license"])}
+    used_urls = {row["verified_direct_menu_url"].rstrip("/") for row in targets.values()}
     for row in current:
         license_id = row["license_id"] or row["source_key"]
+        if is_closed_retailer(license_id, row.get("source_key")):
+            continue
         url = row["menu_url"] or ""
         if not row["display_name"] or not direct_url(url):
             continue

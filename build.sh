@@ -32,6 +32,8 @@ cp style.css market-prices.css rcwm-logo.svg market-price-reference.png dist/
 
 cp data/site-data.json data/catalog.json data/brands.json data/retailer_locations.json data/business_tags.json data/review_candidates.json data/market-price-history.json dist/data/
 
+node scripts/filter-closed-retailers.mjs
+
 if [ -f data/market-price-monthly.json ]; then
   cp data/market-price-monthly.json dist/data/
 fi

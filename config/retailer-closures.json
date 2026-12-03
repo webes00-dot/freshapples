@@ -1,0 +1,13 @@
+[
+  {
+    "name": "Fullmelt Factory — Maple Grove",
+    "canonicalId": "MICRO-L25-001206-01-AUR",
+    "ids": ["MICRO-L25-001206-01-AUR", "RESEARCH-PRICED-125"],
+    "labels": ["fullmelt factory maple grove", "litt fullmelt factory maple grove"],
+    "sourcePaths": {
+      "fullmeltfactory.com": ["/"],
+      "twincitycannabis.com": ["/dispensaries/fullmelt-factory"]
+    },
+    "reason": "Manual location closure correction"
+  }
+]

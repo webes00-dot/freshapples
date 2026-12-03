@@ -1,6 +1,7 @@
 import catalogModel from '../catalog-model.js';
 import reviewedMenuIdentities from '../collector/config/reviewed_menu_identities.json' with { type: 'json' };
 import { menuIdentityResolver } from './menu-title.js';
+import { retailerClosure, withRetailerClosure } from './retailer-closures.js';
 import cultivarSourceRules from '../config/cultivar-source-rules.json' with { type: 'json' };
 
 const normalize = value => String(value ?? '').normalize('NFKD')
@@ -302,7 +303,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
   const catalog = [];
   const productKeys = new Map();
   for (const entry of snapshot.catalog) {
-    if (catalogModel.isTincture(entry)) continue;
+    if (retailerClosure(entry) || catalogModel.isTincture(entry)) continue;
     const offer = enrich(entry);
     const key = listingKey(offer);
     const index = key && productKeys.get(key);
@@ -316,7 +317,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
   }
   for (const row of offers) {
     const offer = JSON.parse(row.public_json);
-    if (catalogModel.isTincture(offer)) continue;
+    if (retailerClosure({...offer, url: row.source_url}) || catalogModel.isTincture(offer)) continue;
     const product = enrich({
       id: offer.id, retailer_id: offer.store_id, retailer: offer.retailer,
       strain: offer.strain || offer.product_name, brand: offer.brand || '',
@@ -349,7 +350,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
   }
   return {
     ...snapshot, catalog,
-    retailers: [...catalogRetailers.values()], brands: [...catalogBrands.values()],
+    retailers: [...catalogRetailers.values()].map(withRetailerClosure), brands: [...catalogBrands.values()],
     business_tags: {...snapshot.business_tags, brands: [...brandTags.values()]},
     strain_genetics: [...genetics.values()].flat(), strain_types: strainTypes,
     strain_profile_references: references,

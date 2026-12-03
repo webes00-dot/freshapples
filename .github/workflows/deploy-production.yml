@@ -9,6 +9,8 @@ on:
       - 'functions/**'
       - 'wrangler.jsonc'
       - 'build.sh'
+      - 'config/retailer-closures.json'
+      - 'scripts/filter-closed-retailers.mjs'
       - '*.html'
       - '*.js'
       - '*.css'
