@@ -1,17 +1,31 @@
+const KNOWN_RETAILER = `EXISTS (
+    SELECT 1 FROM retailers r
+    WHERE json_extract(j.value, '$.store_id') IN (r.source_key, r.license_id)
+)`;
+
+const UNMAPPED = `
+SELECT count(*) AS count FROM json_each(?) j WHERE NOT ${KNOWN_RETAILER}
+`;
+
 const UPSERT = `
 INSERT INTO scanner_offers
     (offer_key, retailer_key, observed_at, price_cents, source_url, public_json)
 SELECT 'scanner:' || json_extract(value, '$.id'),
        json_extract(value, '$.store_id'), json_extract(value, '$.checked_at'),
        json_extract(value, '$.price_cents'), json_extract(value, '$.url'), value
-FROM json_each(?)
-WHERE true
+FROM json_each(?) j
+WHERE ${KNOWN_RETAILER}
 ON CONFLICT(offer_key) DO UPDATE SET
     observed_at = excluded.observed_at,
     price_cents = excluded.price_cents,
     source_url = excluded.source_url,
-    public_json = excluded.public_json
+    public_json = CASE WHEN json_extract(scanner_offers.public_json, '$.reviewed_identity') IS 1
+        THEN json_set(scanner_offers.public_json, '$.checked_at', excluded.observed_at,
+            '$.price_cents', excluded.price_cents)
+        ELSE excluded.public_json
+    END
 WHERE excluded.observed_at > scanner_offers.observed_at
+    AND excluded.retailer_key = scanner_offers.retailer_key
 `;
 
 const HISTORY = `
@@ -22,7 +36,8 @@ SELECT o.offer_key, o.retailer_key, o.observed_at, o.price_cents, o.source_url,
 FROM json_each(?1) j
 JOIN scanner_offers o ON o.offer_key = 'scanner:' || json_extract(j.value, '$.id')
     AND o.observed_at = json_extract(j.value, '$.checked_at')
-WHERE NOT EXISTS (
+    AND o.retailer_key = json_extract(j.value, '$.store_id')
+WHERE ${KNOWN_RETAILER} AND NOT EXISTS (
     SELECT 1 FROM price_observations p WHERE p.product_key = o.offer_key
     AND p.retailer_key = o.retailer_key AND p.observed_at = o.observed_at
 )
@@ -113,12 +128,14 @@ export async function ingestScannerOffers(request, db) {
     return new Response('Invalid scan batch', {status: 400});
   }
   const batch = JSON.stringify(rows);
-  const [offers, observations] = await db.batch([
+  const [offers, observations, unmapped] = await db.batch([
     db.prepare(UPSERT).bind(batch),
     db.prepare(HISTORY).bind(batch, runId),
+    db.prepare(UNMAPPED).bind(batch),
   ]);
   return Response.json({
     listings_written: offers.meta.changes,
     price_observations: observations.meta.changes,
+    unmapped_listings: unmapped.results[0].count,
   });
 }

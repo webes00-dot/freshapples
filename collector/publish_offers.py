@@ -67,7 +67,7 @@ def main():
     if not rows:
         raise RuntimeError("The scan did not return any priced listings.")
     token = workflow_token()
-    updated = recorded = 0
+    updated = recorded = unmapped = 0
     for start in range(0, len(rows), 100):
         request = urllib.request.Request(
             ENDPOINT, data=json.dumps(rows[start:start + 100]).encode(),
@@ -80,12 +80,16 @@ def main():
         result = request_json(request, attempts=8)
         updated += result["listings_written"]
         recorded += result["price_observations"]
+        unmapped += result["unmapped_listings"]
     print(json.dumps({
         "retailers_scanned": scan["targets_checked"],
         "retailers_with_offers": len({row["store_id"] for row in rows}),
         "priced_listings": len(rows), "listings_written": updated,
         "price_observations": recorded,
+        "unmapped_listings": unmapped,
     }))
+    if unmapped == len(rows):
+        raise RuntimeError("No scanned listings matched a retailer in the catalog database.")
 
 
 if __name__ == "__main__":

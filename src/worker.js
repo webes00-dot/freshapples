@@ -1,3 +1,4 @@
+import { ingestScannerOffers } from './scanner-ingest.js';
 import { scannerEntities } from './scanner-entities.js';
 import { liveCatalog } from './live-catalog.js';
 import { onRequestPost, onRequestGet } from '../functions/api/feedback.js';
@@ -44,13 +45,8 @@ async function cachedLiveCatalog(request, env, ctx) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    // Scanner offer writeback stays disabled until schema, retailer identity,
-    // and field-ownership checks are approved against the restored D1 catalog.
     if (url.pathname === '/api/internal/scanner-offers') {
-      return new Response('Scanner D1 writeback is disabled pending schema and authority verification', {
-        status: 503,
-        headers: {'Cache-Control': 'no-store', 'Retry-After': '86400'},
-      });
+      return ingestScannerOffers(request, env.CATALOG_DB);
     }
     if (url.pathname === '/api/internal/scanner-entities') {
       return scannerEntities(request, env.CATALOG_DB);
