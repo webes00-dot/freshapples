@@ -10,6 +10,9 @@ const penForm=/\b(?:disposables?|dispos?|aio|all in (?:one|1))\b/;
 const puckForm=/\b(?:pucks?|loose concentrates?|loose (?:rosin|resin|distillate))\b/;
 const vapeForm=/\b(?:vapes?|vaporizers?|disposables?|cartridges?|carts?|aio|dispos?|vape pens?)\b/;
 const concentrateForm=/\b(?:concentrates?|extracts?|rosin|resin|wax|hash|shatter|badder|budder|diamonds|crumble|distillate|sauce|sugar|kief|dabs?|rso)\b/;
+const retailerConcentrateCategory=/^concentrates?$/;
+const sappyPappyLine=/\bsappy pappy\b/;
+const curedSugar=/\bcured sugar\b/;
 const kodjoWilfunk=/kodjos\.dispensary\.shop\/rec\/flower\/pdp\/wilfunk-5-pack\//i;
 const isTincture=o=>/\btinctures?\b/i.test([o.category,o.product_form,o.product_name,o.raw_scanned_product_name].join(" "));
 function productSlug(url){
@@ -33,6 +36,7 @@ function typeOf(o){
  if(prerollForm.test(c)||prerollForm.test(form)||prerollForm.test(title))return "Preroll";
  if(vapeForm.test(c)||vapeForm.test(form)||vapeForm.test(title)||penForm.test(form)||penForm.test(title))return "Vape";
  if(concentrateForm.test(c)||concentrateForm.test(form)||puckForm.test(form)||puckForm.test(title)
+    ||sappyPappyLine.test(title)
     ||/\b(?:resins?|rosins?|distillate|shatter|badder|budder|crumble|kief|rso|concentrates?)\b/.test(title)
     ||/\b(?:rosins?|resins?|distillates?)\b/.test(simplify(o.extract_type)))return "Concentrates";
  if(c.includes("flower")||c==="bud"||c==="buds"){
@@ -47,6 +51,8 @@ function extractTypeOf(offer, form=typeOf(offer)){
  const label=[offer.extract_type,offer.category,offer.product_form,offer.product_variant,
    offer.raw_scanned_product_name,offer.product_name,productSlug(offer.url)].map(simplify).join(" ");
  if(/\bdistillates?\b/.test(label))return {category:"Distillate",inferred:false};
+ if(form==="Concentrates"&&retailerConcentrateCategory.test(simplify(offer.category))&&curedSugar.test(label))
+  return {category:"Rosin / Resin",inferred:false,detail:"Cured Sugar"};
  if(/\b(?:rosins?|resins?)\b/.test(label))return {category:"Rosin / Resin",inferred:false};
  return {category:"Distillate",inferred:true};
 }
@@ -71,7 +77,14 @@ function matchesTypeFilter(offer, filter, form=typeOf(offer)){
  if(filter==="Vape"){
   return form==="Vape"&&extractFormOf(offer,form)!=="Puck";
  }
- if(filter==="Puck"||filter==="Cart"||filter==="Pen"){
+ if(filter==="Puck"){
+  const subtype=extractFormOf(offer,form);
+  // The filter includes loose concentrates when the retailer supplies a
+  // category but omits the container. Keep the individual form unconfirmed.
+  return subtype==="Puck"||(!subtype&&form==="Concentrates"
+   &&retailerConcentrateCategory.test(simplify(offer.category)));
+ }
+ if(filter==="Cart"||filter==="Pen"){
   return extractFormOf(offer,form)===filter;
  }
  if(extractPriceCategories.includes(filter))return extractTypeOf(offer,form)?.category===filter;
@@ -81,7 +94,7 @@ function offerTypeLabel(offer, form=typeOf(offer)){
  const extract=extractTypeOf(offer,form);
  if(!extract)return form;
  const subtype=extractFormOf(offer,form);
- return [subtype,extract.category+(extract.inferred?" (assumed)":"")].filter(Boolean).join(" · ");
+ return [subtype,extract.category+(extract.inferred?" (assumed)":""),extract.detail].filter(Boolean).join(" · ");
 }
 function priceCategoryOf(offer, form=typeOf(offer)){
  return extractTypeOf(offer,form)?.category||form;
