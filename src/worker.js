@@ -1,4 +1,4 @@
-import { ingestScannerOffers } from './scanner-ingest.js';
+import { ingestScannerOffers, scannerRun } from './scanner-ingest.js';
 import { publishScanStatus, publishedScanStatus } from './scan-status.js';
 import { scannerEntities } from './scanner-entities.js';
 import { liveCatalog } from './live-catalog.js';
@@ -62,6 +62,15 @@ export default {
     }
     if (url.pathname === '/api/internal/scanner-offers') {
       const statusAction = request.headers.get('X-MNtrees-Scan-Status');
+      if (statusAction === 'links') {
+        if (request.method !== 'POST') return new Response('Method not allowed', {status: 405});
+        if (!await scannerRun(request)) return new Response('Unauthorized scanner workflow', {status: 401});
+        const catalogUrl = new URL('/data/catalog.json', url);
+        const response = await liveCatalog(new Request(catalogUrl), env);
+        if (!response.ok) return response;
+        const listings = await response.json();
+        return Response.json(listings.map(({url}) => ({url})), {headers: {'Cache-Control': 'no-store'}});
+      }
       if (statusAction === 'retire-links') return retireScannerLinks(request, env.CATALOG_DB);
       if (statusAction === 'ready' || statusAction === 'publish') {
         return publishScanStatus(request, env.CATALOG_DB, statusAction);

@@ -15,7 +15,6 @@ from check_offer_links import link_key, verify_links
 
 ROOT = Path(__file__).resolve().parents[1]
 ENDPOINT = "https://mntrees.co/api/internal/scanner-offers"
-CATALOG = "https://mntrees.co/data/catalog.json"
 FIELDS = (
     "id", "retailer", "store_id", "product_name", "strain", "brand", "category",
     "package_g", "url", "source_id", "source_method", "weight_status",
@@ -65,7 +64,10 @@ def workflow_token():
 
 
 def verified_rows(rows, headers):
-    current = request_json(urllib.request.Request(CATALOG), attempts=8)
+    request = urllib.request.Request(ENDPOINT, data=b"{}", headers={
+        **headers, "X-MNtrees-Scan-Status": "links",
+    })
+    current = request_json(request, attempts=18, retry_statuses=(400, 404, 405, 429, 502, 503))
     public_counts = Counter(key for offer in current if (key := link_key(offer.get("url"))))
     candidates = [link_key(row["url"]) for row in rows]
     links = dict.fromkeys((*public_counts, *(key for key in candidates if key)))
