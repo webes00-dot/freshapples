@@ -48,6 +48,7 @@ const menuBrandNames = {
   'Minnygrown': 'Minny Grown',
   'Moonlight': 'Moonlight',
   'MoonWake Junction': 'Verist Fields',
+  'North Park Cannabis': 'Northpark Cannabis',
   'OMA': 'Laketown Farms',
 };
 

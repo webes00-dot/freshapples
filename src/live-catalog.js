@@ -275,11 +275,14 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
   function enrich(offer) {
     const retailer = catalogRetailers.get(offer.retailer_id);
     const reviewedIdentity = reviewedMenuIdentity(offer.url);
+    const reviewedPack = catalogModel.northparkBumperPack(offer);
     const brand = findBrand(reviewedIdentity?.brand || offer.brand_family) || findBrand(offer.brand);
     const keepReviewedFields = reviewed(offer) && !reviewedIdentity;
-    const correctedWeight = catalogModel.halfGramFivePack(offer) ? 2.5
-      : reviewedIdentity || keepReviewedFields ? null : catalogModel.renderedDecimalWeight(offer);
+    const correctedWeight = reviewedPack?.nominal_g ?? (catalogModel.halfGramFivePack(offer) ? 2.5
+      : reviewedIdentity || keepReviewedFields ? null : catalogModel.renderedDecimalWeight(offer));
     const menuIdentity = reviewedIdentity || readMenuIdentity(offer);
+    const displayBrand = keepReviewedFields ? offer.brand : menuIdentity?.brand || brand?.canonical_name || offer.brand;
+    const isNorthpark = catalogModel.canonicalBrand(displayBrand) === 'Northpark Cannabis';
     const strain = findStrain(menuIdentity?.strain || offer.master_strain || offer.strain);
     const title = normalize(offer.product_name);
     const variant = /\bdeli style flower\b/.test(title) && catalogModel.typeOf(offer) === 'Flower' ? 'Deli Style'
@@ -287,17 +290,18 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
     return {
       ...offer,
       ...(correctedWeight !== null ? {package_g: correctedWeight} : {}),
+      ...(reviewedPack ? {pack_count: reviewedPack.count, pack_unit_g: reviewedPack.unit_g} : {}),
       ...(reviewedIdentity ? {reviewed_identity: true} : {}),
       ...values({
         retailer: retailer?.name, address: retailer?.address,
         master_strain: keepReviewedFields ? offer.master_strain : strain?.canonical_name,
         strain_type: reviewedIdentity?.strain_type || (keepReviewedFields && offer.strain_type) || strain?.classification || strain?.indica_sativa,
-        brand: keepReviewedFields ? offer.brand : menuIdentity?.brand || brand?.canonical_name,
-        brand_family: keepReviewedFields ? offer.brand_family : reviewedIdentity && brand ? brand.canonical_name : menuIdentity?.brand || brand?.canonical_name,
+        brand: isNorthpark ? 'Northpark Cannabis' : displayBrand,
+        brand_family: isNorthpark ? 'Northpark Cannabis' : keepReviewedFields ? offer.brand_family : reviewedIdentity && brand ? brand.canonical_name : menuIdentity?.brand || brand?.canonical_name,
         parent_company: reviewedIdentity?.parent_company,
         menu_strain: menuIdentity?.strain,
         product_variant: offer.product_variant || variant,
-        menu_brand: (keepReviewedFields && offer.menu_brand) || menuIdentity?.brand || (!keepReviewedFields && brand && normalize(offer.brand) !== normalize(brand.canonical_name)
+        menu_brand: isNorthpark ? 'Northpark Cannabis' : (keepReviewedFields && offer.menu_brand) || menuIdentity?.brand || (!keepReviewedFields && brand && normalize(offer.brand) !== normalize(brand.canonical_name)
           ? brand.canonical_name : ''),
       }),
     };

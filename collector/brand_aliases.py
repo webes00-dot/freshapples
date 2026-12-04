@@ -19,8 +19,8 @@ def canonical_brand(value):
         return "Good Greens"
     if simple == "native care":
         return "Native Care"
-    if simple in ("northpark", "north park", "northpark cannabis co", "northpark cannabis company", "north park cannabis co", "north park cannabis company"):
-        return "Northpark"
+    if re.fullmatch(r"north ?park(?: cannabis(?: co| company)?)?", simple):
+        return "Northpark Cannabis"
     if simple in ("pot corn", "potcorn"):
         return "Potcorn"
     if simple in ("smiile", "smile", "smiiles", "smiles"):

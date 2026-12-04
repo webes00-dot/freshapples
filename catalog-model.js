@@ -119,23 +119,36 @@ function renderedDecimalWeight(o){
  const decimal=sizes[0][1];
  return Number(o.package_g)===Number(decimal.slice(1))?numeric(decimal):null;
 }
+function northparkBumperPack(o){
+ const brand=canonicalBrand(o.menu_brand||o.brand||o.brand_family||o.observed_brand);
+ if(brand!=="Northpark Cannabis"||typeOf(o)!=="Preroll")return null;
+ const title=[o.raw_scanned_product_name,o.product_name,o.strain,o.menu_strain].filter(Boolean).join(" | ");
+ if(!/\bbumper\s+o\.?\s*g\b/i.test(title))return null;
+ const threePack=/\b3\s*[- ]?\s*(?:packs?|pks?|cts?|counts?)\b|\b3\s*[x×]\s*(?:0?\.3[03]?|1(?:\.0)?)\s*g\b/i;
+ if(!threePack.test(title)&&!(o.reviewed_identity&&Number(o.pack_count)===3))return null;
+ const weight=numeric(o.package_g);
+ return weight===null||[0.9,0.99,1,3].includes(weight)?{count:3,unit_g:0.3,nominal_g:1}:null;
+}
 function packOf(o){
  const text=String(o.raw_scanned_product_name||o.product_name||o.strain||"");
  const corrected=kodjoWilfunk.test(o.url);
  const halfGramPack=halfGramFivePack(o);
- const actual=corrected||halfGramPack?2.5:renderedDecimalWeight(o)??numeric(o.package_g);
- const reviewedCount=corrected||halfGramPack?5:o.reviewed_identity && Number.isInteger(o.pack_count) && o.pack_count>1 ? o.pack_count : null;
+ const northparkPack=northparkBumperPack(o);
+ const actual=corrected||halfGramPack?2.5:northparkPack?.nominal_g??renderedDecimalWeight(o)??numeric(o.package_g);
+ const reviewedCount=corrected||halfGramPack?5:northparkPack?.count??
+  (o.reviewed_identity && Number.isInteger(o.pack_count) && o.pack_count>1 ? o.pack_count : null);
+ const reviewedUnitWeight=northparkPack?.unit_g??(o.reviewed_identity&&reviewedCount&&actual?numeric(o.pack_unit_g):null);
  const mult=text.match(/\b(\d{1,2})\s*[xX×]\s*(0?\.\d+|\d+(?:\.\d+)?)\s*g\b/i)||text.match(/\b(\d{1,2})\s*(?:pk|pack|count|ct)\s*(?:of)?\s*[xX×]?\s*(0?\.\d+|\d+(?:\.\d+)?)\s*g\b/i);
  const reverse=text.match(/(?:^|[\s(])(\d+\.\d+|\.\d+|\d+)\s*g?\s*[xX×]\s*(\d{1,2})\b/i)||text.match(slashPack);
  const pack=text.match(/\b(\d{1,2})\s*(?:-?\s*pack|pk|ct)\b/i)||text.match(/\b(\d{1,2})\s*[xX×]\s*(?:pre.?rolls?|joints?)\b/i);
  const fraction=typeOf(o)==="Preroll"&&pack
   ? text.replace(/^(?:dizgo(?:\s+collective)?\s+)+/i,"").match(fractionGram) : null;
  let count=reviewedCount|| (mult?Number(mult[1]):reverse?Number(reverse[2]):pack?Number(pack[1]):null);
- let per=reviewedCount&&actual?actual/reviewedCount:mult?Number(mult[2]):reverse?Number(reverse[1]):fraction?Number(fraction[1])/Number(fraction[2]):null;
+ let per=reviewedUnitWeight||(reviewedCount&&actual?actual/reviewedCount:mult?Number(mult[2]):reverse?Number(reverse[1]):fraction?Number(fraction[1])/Number(fraction[2]):null);
  const advertised=count&&per?Number((count*per).toFixed(3)):null;
  // Source-listed total is authoritative unless it conflicts with explicit pack math.
  const total=actual||advertised;
- const inconsistent=Boolean(actual&&advertised&&Math.abs(actual-advertised)>.08);
+ const inconsistent=Boolean(!reviewedUnitWeight&&actual&&advertised&&Math.abs(actual-advertised)>.08);
  if(inconsistent)count=null;
  const t=typeOf(o);
  // One-half gram is exactly 0.5g. 3.5g and 4g share eighth comparison bucket.
@@ -634,7 +647,7 @@ function canonicalBrand(name){
  if(/^(?:feelin ?mn|feel n mn)$/.test(key))return "Feelin' MN";
  if(key==="popcorn"||key==="zips"||key==="zips cannabis")return "Zips";
  if(key==="avio supply co"||key==="avio supply company")return "Avio";
- if(key==="northpark cannabis co"||key==="northpark cannabis company")return "Northpark";
+ if(/^north ?park(?: cannabis(?: co| company)?)?$/.test(key))return "Northpark Cannabis";
  if(key==="the greenest pastures")return "Greenest Pastures";
  if(key==="pot corn")return "Potcorn";
  if(key==="redwood weed management")return "Redwood County Weed Management";
@@ -677,7 +690,6 @@ function canonicalBrand(name){
  if(/^emerald(?: fire)? farms(?: .*)?$/.test(key))return "Emerald Farms";
  if(/^(laketown|laketown farms|oma)$/.test(key))return "Laketown Farms";
  if(key==="native care")return "Native Care";
- if(/^(northpark|north park|northpark cannabis co|northpark cannabis company|north park cannabis co|north park cannabis company)$/.test(key))return "Northpark";
  if(/^(smiile|smile|smiiles|smiles)$/.test(key))return "SMIILE";
  if(key==="sappy pappy"||key==="verist fields")return "Verist Fields";
  return raw;
@@ -1062,5 +1074,5 @@ function groupOffers(input){
  }
  return [...byKey.values()].sort((a,b)=>a.strain.localeCompare(b.strain)||a.brand.localeCompare(b.brand)||a.type.localeCompare(b.type));
 }
-return {typeOf,extractTypeOf,extractFormOf,productFormFilters,matchesTypeFilter,offerTypeLabel,priceCategoryOf,extractPriceCategories,packOf,halfGramFivePack,renderedDecimalWeight,filterSize,cleanStrain,canonicalBrand,canonicalListingHeading,menuStrainType,enriched,groupOffers,priceComparisonMinimums,rankPriceCaptures,isTincture};
+return {typeOf,extractTypeOf,extractFormOf,productFormFilters,matchesTypeFilter,offerTypeLabel,priceCategoryOf,extractPriceCategories,packOf,halfGramFivePack,northparkBumperPack,renderedDecimalWeight,filterSize,cleanStrain,canonicalBrand,canonicalListingHeading,menuStrainType,enriched,groupOffers,priceComparisonMinimums,rankPriceCaptures,isTincture};
 });

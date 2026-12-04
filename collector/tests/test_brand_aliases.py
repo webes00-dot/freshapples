@@ -29,9 +29,8 @@ class BrandAliasTests(unittest.TestCase):
         self.assertEqual(canonical_brand("Oma"), "Laketown Farms")
         self.assertEqual(canonical_brand("Native care"), "Native Care")
         self.assertEqual(canonical_brand("Native Care"), "Native Care")
-        self.assertEqual(canonical_brand("North Park"), "Northpark")
-        self.assertEqual(canonical_brand("Northpark Cannabis Co"), "Northpark")
-        self.assertEqual(canonical_brand("Northpark"), "Northpark")
+        for name in ("North Park", "Northpark", "Northpark Cannabis", "North Park Cannabis", "Northpark Cannabis Co"):
+            self.assertEqual(canonical_brand(name), "Northpark Cannabis")
         self.assertEqual(canonical_brand("sMIILE"), "SMIILE")
         self.assertEqual(canonical_brand("SMIILE"), "SMIILE")
         self.assertEqual(canonical_brand("Sappy Pappy"), "Verist Fields")
