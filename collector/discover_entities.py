@@ -30,7 +30,7 @@ FLOWHUB_PRODUCT = re.compile(r"/(?:rec|med)/[^/]+/pdp/[^/]+/v/([^/]+)/?", re.I)
 AGGREGATORS = ("leafly.com", "weedmaps.com", "jointcommerce.com",
                "twincitycannabis.com", HUB, "thcminnesota.com",
                "google.com", "facebook.com", "instagram.com")
-CHECKED_SOURCES = {"jsonld", "flowhub_html_card_review_only", "tymber_html_card", "legacy_html_card"}
+CHECKED_SOURCES = {"jsonld", "flowhub_html_card_review_only", "tymber_html_card", "legacy_html_card", "sweed_html_card"}
 REVIEW_REASONS = ("scanner_new_entity", "scanner_identity_uncertain", "scanner_retailer_conflict",
                   "scanner_single_source", "scanner_reclassified")
 STRAIN_CATEGORIES = {"flower", "preroll", "pre roll", "infused preroll", "infused pre roll",

@@ -18,6 +18,7 @@ from tymber_adapter import extract_cards
 from brand_aliases import canonical_brand
 from flowhub_adapter import extract_cards as extract_flowhub_cards
 from legacy_menu_adapter import extract_cards as extract_legacy_cards
+from sweed_adapter import PLATFORM_ASSET as SWEED_PLATFORM_ASSET, extract_cards as extract_sweed_cards
 from track_menu_misses import menu_page
 from retailer_closures import is_closed_retailer
 
@@ -223,8 +224,11 @@ def scan_target(target, extra_categories, checked_at, delay):
             # Tymber menu product cards expose linked products and visible prices,
             # but usually not Product JSON-LD. Keep offers store-specific.
             hostname = urllib.parse.urlsplit(result["url"]).hostname or ""
-            if hostname in MENU_CARD_ADAPTERS:
-                source_method, adapter = MENU_CARD_ADAPTERS[hostname]
+            menu_card_adapter = MENU_CARD_ADAPTERS.get(hostname)
+            if SWEED_PLATFORM_ASSET in result["html"]:
+                menu_card_adapter = ("sweed_html_card", extract_sweed_cards)
+            if menu_card_adapter:
+                source_method, adapter = menu_card_adapter
                 for offer in adapter(result["html"], result["url"]):
                     item = {
                         **offer, "retailer": target["retailer"],
