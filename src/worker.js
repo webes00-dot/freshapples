@@ -2,6 +2,7 @@ import { ingestScannerOffers } from './scanner-ingest.js';
 import { publishScanStatus, publishedScanStatus } from './scan-status.js';
 import { scannerEntities } from './scanner-entities.js';
 import { liveCatalog } from './live-catalog.js';
+import { retireScannerLinks } from './scanner-retired-links.js';
 import { onRequestPost, onRequestGet } from '../functions/api/feedback.js';
 import { onRequestGet as reviewsGet, onRequestPost as reviewsPost } from '../functions/api/reviews.js';
 import { onRequestPost as flagReview } from '../functions/api/reviews/flag.js';
@@ -10,10 +11,20 @@ import { onRequestGet as moderationGet, onRequestPost as moderationPost } from '
 
 // Cache assembled catalog JSON at the edge so repeated page loads do not
 // re-read D1 and recompute all retailer, brand, and strain joins.
-// This caches only successful D1 results. Existing static fallback is unchanged.
+// Include a revision so a newly retired link cannot survive in edge caches.
 async function cachedLiveCatalog(request, env, ctx) {
   const url = new URL(request.url);
-  const cacheKey = new Request(url.origin + url.pathname + '?edge-catalog-v9');
+  let revision;
+  try {
+    const row = await env.CATALOG_DB.prepare(
+      'SELECT coalesce(max(rowid), 0) AS revision FROM scanner_retired_links'
+    ).first();
+    revision = row.revision;
+  } catch (error) {
+    console.error('Link retirement state unavailable', error);
+    return new Response('Catalog temporarily unavailable', {status: 503});
+  }
+  const cacheKey = new Request(url.origin + url.pathname + '?edge-catalog-v10&links=' + revision);
   const cache = caches.default;
   try {
     const cached = await cache.match(cacheKey);
@@ -28,8 +39,7 @@ async function cachedLiveCatalog(request, env, ctx) {
   }
 
   const response = await liveCatalog(request, env);
-  // Do not cache errors or static fallback: a transient failure must not replace
-  // the last valid catalog assembly in the edge cache.
+  // Cache only assemblies that include the current retirement records.
   if (response.ok && response.headers.get('X-MNtrees-Catalog-Source') === 'd1') {
     const headers = new Headers(response.headers);
     headers.set('Cache-Control', 'public, max-age=300');
@@ -52,6 +62,7 @@ export default {
     }
     if (url.pathname === '/api/internal/scanner-offers') {
       const statusAction = request.headers.get('X-MNtrees-Scan-Status');
+      if (statusAction === 'retire-links') return retireScannerLinks(request, env.CATALOG_DB);
       if (statusAction === 'ready' || statusAction === 'publish') {
         return publishScanStatus(request, env.CATALOG_DB, statusAction);
       }
@@ -84,7 +95,8 @@ export default {
       return Response.json({products: result.results || []}, {headers: {'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*'}});
     }
     const catalogPaths = ['/data/site-data.json', '/data/catalog.json', '/data/brands.json', '/data/retailer_locations.json', '/data/published-strains.json'];
-    if (request.method === 'GET' && env.CATALOG_DB && catalogPaths.includes(url.pathname)) {
+    if (request.method === 'GET' && catalogPaths.includes(url.pathname)) {
+      if (!env.CATALOG_DB) return new Response('Catalog temporarily unavailable', {status: 503});
       return cachedLiveCatalog(request, env, ctx);
     }
     // The former site used /map; keep one canonical map entrypoint.

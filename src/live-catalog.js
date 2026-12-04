@@ -1,4 +1,5 @@
 import catalogModel from '../catalog-model.js';
+import { catalogLinkKey } from './scanner-retired-links.js';
 import reviewedMenuIdentities from '../collector/config/reviewed_menu_identities.json' with { type: 'json' };
 import { menuIdentityResolver } from './menu-title.js';
 import { retailerClosure, withRetailerClosure } from './retailer-closures.js';
@@ -118,7 +119,8 @@ function categoryOf(offer) {
   return /\b(flower|buds?)\b/.test(title) ? 'Flower' : '';
 }
 
-export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
+export function mergeCatalog(snapshot, {retailers, brands, strains, offers, retiredLinks = []}) {
+  const retired = new Set(retiredLinks.map(row => row.url_key));
   const retailerRows = new Map();
   for (const row of retailers) {
     for (const key of [row.source_key, row.license_id].filter(Boolean)) retailerRows.set(key, row);
@@ -312,7 +314,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
   const catalog = [];
   const productKeys = new Map();
   for (const entry of snapshot.catalog) {
-    if (retailerClosure(entry) || catalogModel.isTincture(entry)) continue;
+    if (retired.has(catalogLinkKey(entry.url)) || retailerClosure(entry) || catalogModel.isTincture(entry)) continue;
     const offer = enrich(entry);
     const key = listingKey(offer);
     const index = key && productKeys.get(key);
@@ -326,7 +328,8 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
   }
   for (const row of offers) {
     const offer = JSON.parse(row.public_json);
-    if (retailerClosure({...offer, url: row.source_url}) || catalogModel.isTincture(offer)) continue;
+    if (retired.has(catalogLinkKey(row.source_url)) ||
+        retailerClosure({...offer, url: row.source_url}) || catalogModel.isTincture(offer)) continue;
     const product = enrich({
       id: offer.id, retailer_id: offer.store_id, retailer: offer.retailer,
       strain: offer.strain || offer.product_name, brand: offer.brand || '',
@@ -377,14 +380,15 @@ export async function liveCatalog(request, env) {
     "SELECT canonical_name, aliases, website_url, summary, about_url, cultivation_type, logo_url, research_status, ownership_group, tribal_status, sea_status, corporate_tag FROM brands WHERE coalesce(research_status, '') <> 'scanner_hold'",
     "SELECT canonical_name, aliases, classification, indica_sativa, parent1, parent2, breeder, terpenes, flowering_time, known_children, notes, reference_url, reference_name FROM strains WHERE coalesce(review_status, '') <> 'scanner_hold'",
     "SELECT observed_at, price_cents, source_url, public_json FROM scanner_offers ORDER BY observed_at DESC, offer_key",
+    "SELECT url_key FROM scanner_retired_links",
   ];
   try {
     const [snapshot, results] = await Promise.all([
       response.json(),
       env.CATALOG_DB.batch(queries.map(sql => env.CATALOG_DB.prepare(sql))),
     ]);
-    const [retailers, brands, strains, offers] = results.map(result => result.results);
-    const data = mergeCatalog(snapshot, {retailers, brands, strains, offers});
+    const [retailers, brands, strains, offers, retiredLinks] = results.map(result => result.results);
+    const data = mergeCatalog(snapshot, {retailers, brands, strains, offers, retiredLinks});
     if (url.pathname === '/data/published-strains.json') {
       const listings = data.catalog.filter(offer => offer.retailer && offer.strain
         && Number.isFinite(Number(offer.price)) && Number(offer.price) > 0);
@@ -409,6 +413,6 @@ export async function liveCatalog(request, env) {
     });
   } catch (error) {
     console.error('D1 catalog unavailable', error);
-    return env.ASSETS.fetch(request);
+    return new Response('Catalog temporarily unavailable', {status: 503});
   }
 }

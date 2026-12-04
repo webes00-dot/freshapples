@@ -35,8 +35,6 @@ export async function publishScanStatus(request, db, action) {
     return new Response('Invalid scan status', {status: 400});
   }
 
-  // The scheduled writer only upserts. Missing observations don't delete listings.
-  const listingsRemoved = 0;
   const [, , saved] = await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS scanner_status (
       id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -46,7 +44,9 @@ export async function publishScanStatus(request, db, action) {
       listings_added INTEGER NOT NULL,
       listings_removed INTEGER NOT NULL
     )`),
-    db.prepare(`INSERT INTO scanner_status VALUES (1, ?, ?, ?, ?, ?)
+    db.prepare(`INSERT INTO scanner_status
+      SELECT 1, ?1, ?2, ?3, ?4, coalesce(sum(offers_removed), 0)
+      FROM scanner_retired_links WHERE run_id = ?1
       ON CONFLICT(id) DO UPDATE SET
         run_id = excluded.run_id,
         checked_at = excluded.checked_at,
@@ -54,7 +54,7 @@ export async function publishScanStatus(request, db, action) {
         listings_added = excluded.listings_added,
         listings_removed = excluded.listings_removed
       WHERE excluded.checked_at > scanner_status.checked_at`)
-      .bind(runId, checked_at, new Date().toISOString(), listings_added, listingsRemoved),
+      .bind(runId, checked_at, new Date().toISOString(), listings_added),
     db.prepare(SELECT_STATUS + ' AND checked_at = ?').bind(checked_at),
   ]);
   const status = saved.results[0];

@@ -2,6 +2,7 @@
 """Persist public menu listings and dated prices in the catalog database."""
 
 import argparse
+from collections import Counter
 import json
 import os
 import time
@@ -10,8 +11,11 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
+from check_offer_links import link_key, verify_links
+
 ROOT = Path(__file__).resolve().parents[1]
 ENDPOINT = "https://mntrees.co/api/internal/scanner-offers"
+CATALOG = "https://mntrees.co/data/catalog.json"
 FIELDS = (
     "id", "retailer", "store_id", "product_name", "strain", "brand", "category",
     "package_g", "url", "source_id", "source_method", "weight_status",
@@ -60,6 +64,28 @@ def workflow_token():
     return request_json(request)["value"]
 
 
+def verified_rows(rows, headers):
+    current = request_json(urllib.request.Request(CATALOG), attempts=8)
+    public_counts = Counter(key for offer in current if (key := link_key(offer.get("url"))))
+    candidates = [link_key(row["url"]) for row in rows]
+    links = dict.fromkeys((*public_counts, *(key for key in candidates if key)))
+    broken, healthy = verify_links(links)
+    retired = [{"key": key, "status": status, "offers_removed": public_counts[key]}
+               for key, status in broken.items()]
+    for start in range(0, len(retired), 100):
+        request = urllib.request.Request(
+            ENDPOINT, data=json.dumps(retired[start:start + 100]).encode(),
+            headers={**headers, "X-MNtrees-Scan-Status": "retire-links"},
+        )
+        request_json(request, attempts=8)
+    verified = [row for row, key in zip(rows, candidates)
+                if key not in broken and (key in healthy or key in public_counts)]
+    print(json.dumps({"links_checked": len(links), "links_confirmed_broken": len(broken),
+                      "links_inconclusive": len(links) - len(broken) - len(healthy),
+                      "candidate_offers_withheld": len(rows) - len(verified)}))
+    return verified
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--status-file", type=Path, help="Publish a fresh scan summary and save its JSON here")
@@ -69,8 +95,6 @@ def main():
     scan = json.loads((data / "latest_scan.json").read_text())
     offers = json.loads((data / "candidate_products.json").read_text())
     rows = publishable_rows(scan, offers)
-    if not rows:
-        raise RuntimeError("The scan did not return any priced listings.")
     headers = {
         "Authorization": f"Bearer {workflow_token()}",
         "Content-Type": "application/json",
@@ -81,6 +105,7 @@ def main():
         ENDPOINT, data=b"{}", headers={**headers, "X-MNtrees-Scan-Status": "ready"},
     )
     request_json(readiness, attempts=18, retry_statuses=(400, 404, 405, 429, 502, 503))
+    rows = verified_rows(rows, headers)
     updated = added = recorded = unmapped = 0
     for start in range(0, len(rows), 100):
         request = urllib.request.Request(
@@ -99,7 +124,7 @@ def main():
         "listings_added": added, "price_observations": recorded,
         "unmapped_listings": unmapped,
     }))
-    if unmapped == len(rows):
+    if rows and unmapped == len(rows):
         raise RuntimeError("No scanned listings matched a retailer in the catalog database.")
 
     if args.status_file:
