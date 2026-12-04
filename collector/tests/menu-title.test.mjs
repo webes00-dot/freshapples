@@ -46,15 +46,15 @@ for (const [title, rawStrain, maker, category, package_g, strain, brand] of case
 
 test('published scanner offers preserve categories and package weights while cleaning menu labels', () => {
   const brands = [
-    ...directory, {name: 'Northpark', aliases: ['North Park']},
+    ...directory, {name: 'Northpark Cannabis', aliases: ['Northpark', 'North Park']},
     {name: 'Potcorn', aliases: ['Pot Corn']}, {name: 'Marawanna', aliases: []},
     {name: 'Good Greens', aliases: ['Good Green']}, {name: 'Minny Grown', aliases: ['MinnyGrown']},
   ];
   const fixtures = [
     ['Pot Corn Potcorn- Gummibears 1/8', 'Potcorn', 'Flower', 3.5, 'Gummibears', 'Potcorn'],
-    ['North Park Fog Dog 1/8', 'Northpark', 'Flower', 3.5, 'Fog Dog', 'Northpark'],
-    ['North Park Fog Dog 1/4', 'Northpark', 'Flower', 7, 'Fog Dog', 'Northpark'],
-    ['North Park Turtle Taffy 1/8th', 'Northpark', 'Flower', 3.5, 'Turtle Taffy', 'Northpark'],
+    ['North Park Fog Dog 1/8', 'Northpark', 'Flower', 3.5, 'Fog Dog', 'Northpark Cannabis'],
+    ['North Park Fog Dog 1/4', 'Northpark', 'Flower', 7, 'Fog Dog', 'Northpark Cannabis'],
+    ['North Park Turtle Taffy 1/8th', 'Northpark', 'Flower', 3.5, 'Turtle Taffy', 'Northpark Cannabis'],
     ['Marawanna Tropic Fresca- Live Rosin', '', 'Concentrate', 0.5, 'Tropic Fresa', 'Marawanna', 'Live Rosin', 'Concentrates'],
     ['leaf line Good Green | Hybrid | 1g | 2 ct', 'Good Greens', 'Preroll', 1, 'Strain not specified', 'Leaf Line'],
     ['leaf line Good Green | Hybrid | 1g | 2 ct', 'leaf line', 'Preroll', 1, 'Strain not specified', 'Leaf Line', undefined, 'Preroll', 'leaf line'],
@@ -66,7 +66,7 @@ test('published scanner offers preserve categories and package weights while cle
     ['Verist Fields Valley Frost 0.35g × 5', 'Verist Fields', 'Preroll', 1.75, 'Valley Frost', 'Verist Fields'],
     ['Verist Fields Double Sour Grape Little Stix- Verist', '', 'Preroll', 1.75, 'Double Sour Grape', 'Verist Fields'],
     ['OFFER CONDITIONS APPLY Verist Fields Valley Frost Little Sticks- Verist', 'Verist Fields', 'Preroll', 1.75, 'Valley Frost', 'Verist Fields'],
-    ['OFFER CONDITIONS APPLY North Park Fog Dog- MinniRolls 10 pack', 'Northpark', 'Preroll', 3.5, 'Fog Dog', 'Northpark'],
+    ['OFFER CONDITIONS APPLY North Park Fog Dog- MinniRolls 10 pack', 'Northpark', 'Preroll', 3.5, 'Fog Dog', 'Northpark Cannabis'],
   ];
   const rows = fixtures.map(([product_name, brand, category, package_g, , , , , observed_brand], i) => ({
     public_json: JSON.stringify({product_name, brand, category, package_g, observed_brand,
@@ -74,8 +74,11 @@ test('published scanner offers preserve categories and package weights while cle
       store_id: 'store', retailer: 'Retailer', id: String(i)}),
     source_url: `https://example.com/products/offer-${i}`, price_cents: 2000,
   }));
-  const {catalog} = mergeCatalog({brands, catalog: [], retailers: [], strain_profile_references: {'Bumper OG': {}}},
+  const {catalog, brands: publishedBrands} = mergeCatalog({brands, catalog: [], retailers: [], strain_profile_references: {'Bumper OG': {}}},
     {brands: [], strains: [], retailers: [], offers: rows});
+  const northpark = publishedBrands.find(brand => brand.name === 'Northpark Cannabis');
+  assert.ok(northpark.aliases.includes('Northpark'));
+  assert.equal(model.canonicalBrand('Northpark'), northpark.name);
   catalog.forEach((entry, i) => {
     const [title, , category, grams, strain, brand, variant, type = category] = fixtures[i];
     const offer = model.enriched(entry);
