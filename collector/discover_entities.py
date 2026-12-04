@@ -472,8 +472,8 @@ def main():
             publications = [statement("publish_observed_brand", *item["params"])
                             for item in commands if item["operation"] == "add_brand"]
             for start in range(0, len(publications), 20):
-                for rows in db.batch(publications[start:start + 20]):
-                    published_brands.extend(row["canonical_name"] for row in rows)
+                for published_rows in db.batch(publications[start:start + 20]):
+                    published_brands.extend(row["canonical_name"] for row in published_rows)
             print(f"New brand records created: {len(published_brands)}")
     report = {"checked_at": datetime.now(timezone.utc).isoformat(), "dry_run": options.dry_run,
               "phase": options.phase, "events": result, "published_brands": published_brands}
