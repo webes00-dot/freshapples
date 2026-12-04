@@ -119,9 +119,13 @@ Promise.all([brandDirectory, businessTags, publishedBrandNames]).then(() => {
    const items = ordered[index];
    panel.list.innerHTML = items.length ? items.map((brand, rank) => {
     const width = Math.max(3, Math.min(100, brand.avg / max * 100)).toFixed(1);
+    const captureLabel = brand.count + ' price ' + (brand.count === 1 ? 'capture' : 'captures');
+    const captureParams = new URLSearchParams({brand: brand.name, category: select.value});
+    const captureUrl = './?' + captureParams + '#compareTitle';
+    const categoryLabel = select.selectedOptions[0].text;
     return `<div class="ranking-item">
      <span class="ranking-number">${rank + 1}</span>
-     <span class="ranking-name"><a class="ranking-brand-link" href="./?brand=${encodeURIComponent(brand.name)}#compareTitle" aria-label="View cataloged products for ${esc(brand.name)}">${esc(brand.name)}</a>${cultivationBadge(brand.name)}${businessBadges(brand.name)}<small>${brand.count} price ${brand.count === 1 ? 'capture' : 'captures'}</small></span>
+     <span class="ranking-name"><a class="ranking-brand-link" href="./?brand=${encodeURIComponent(brand.name)}#compareTitle" aria-label="View cataloged products for ${esc(brand.name)}">${esc(brand.name)}</a>${cultivationBadge(brand.name)}${businessBadges(brand.name)}<small><a class="ranking-capture-link" href="${esc(captureUrl)}" aria-label="${esc(captureLabel + ' for ' + brand.name + ' in ' + categoryLabel)}">${captureLabel}</a></small></span>
      <span class="ranking-price">${money(brand.avg)}/g</span>
      <div class="ranking-track"><span class="ranking-fill" style="width:${width}%"></span></div>
     </div>`;

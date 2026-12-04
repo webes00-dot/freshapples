@@ -346,6 +346,7 @@ const storeLinkValues=key=>new Set(deepLinkParams.getAll(key).map(value=>value.t
 const linkedStoreNames=storeLinkValues('store');
 const linkedStoreIds=storeLinkValues('storeId');
 const requestedBrand=deepLinkParams.get('brand');
+let requestedCategory=deepLinkParams.get('category');
 let retailerLink=linkedStoreIds.size||linkedStoreNames.size
  ? {ids:linkedStoreIds,names:linkedStoreNames,label:deepLinkParams.get('retailer')||deepLinkParams.get('store')||'Retailer strains'}
  : null;
@@ -497,11 +498,12 @@ function render(){
  const consensus=new Map([...evidence].filter(([,types])=>types.size===1).map(([key,types])=>[key,[...types][0]]));
  for(const o of enriched)o.displayStrainType=['Flower','Preroll'].includes(o.displayType)?strainTypeFor(o,consensus):sourceTitleStrainType(o);
 
- const category=$("category"),selectedCategory=category.value;
+ const category=$("category"),selectedCategory=requestedCategory??category.value;
  const categories=[["Flower","Flower"],["Preroll","Pre-rolls"],...catalog.productFormFilters,
   ...catalog.extractPriceCategories.map(type=>[type,type])];
  category.replaceChildren(new Option("All types",""),...categories.map(([key,label])=>new Option(label,key)));
  category.value=categories.some(([key])=>key===selectedCategory)?selectedCategory:"";
+ requestedCategory=null;
  choices('brand',enriched.map(x=>x.displayBrand));
  if(brandDeepLinkPending && enriched.length){
   const normalizeBrand=x=>String(x||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase();
