@@ -33,8 +33,9 @@ const vapeHeadingPrefix = /^(?:(?:dispo(?:sable)?(?:\s+vape)?|vape\s+pen|cartrid
 const vapeHeadingSuffix = /\s*(?:[-–—]\s*)?(?:(?:indica|sativa|hybrid)\s+)?(?:dispo(?:sable)?(?:\s+vape)?|vape\s+pen|cartridge|cart)(?:\s+\d*\.?\d+\s*g)?$/i;
 const allInOneTitle = /\b(?:all[- ]in[- ]one|aio)\s+vape\s*[-–—:]\s*\d*\.?\d+\s*g(?:rams?)?\s+(?:mixed\s+)?(.+)$/i;
 const blendSuffix = /\/\s*mixed\s+strains?$/i;
+const badderDetail = /^(?:\d*\.?\d+\s*g(?:m|rams?)?\s+)?(?:(?:live|cured)\s+)?(?:badder|budder)$/i;
 const unsafeHeading = value => potency.test(value) && !/[a-z]/i.test(value.replace(/(?:total|THC|CBD)/ig, ''))
-  || menuDetail.test(value) || vapePackage.test(value) || packaging.test(value) || weightedGrade.test(value);
+  || menuDetail.test(value) || badderDetail.test(value) || vapePackage.test(value) || packaging.test(value) || weightedGrade.test(value);
 
 // Menu labels that are absent from the brand directory, or name a product line.
 const menuBrandNames = {

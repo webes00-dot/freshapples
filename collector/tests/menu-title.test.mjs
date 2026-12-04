@@ -301,3 +301,27 @@ test('retailer rankings distinguish carts, pens and pucks and retain extract-onl
   assert.deepEqual(model.rankPriceCaptures(sameCartDifferentExtract,'Cart','retailer',o => ({key:o.retailer_id,name:o.retailer})),
     [{name:'Shop',count:2,avg:50}]);
 });
+
+test('a weighted badder descriptor does not become the strain heading', () => {
+  const brand = 'Waabigwan Mashkiki';
+  const source = {
+    id: 'badder-record', store_id: 'legacy-minneapolis', retailer: 'Legacy Cannabis Minneapolis',
+    product_name: brand + ' - 1g Live Badder - Buttery Tartz',
+    strain: '', brand: '', category: 'Concentrates', package_g: 1,
+  };
+  const url = 'https://example.test/minneapolis/brand/waabigwan-mashkiki-1g-live-badder-buttery-tartz';
+  const {catalog} = mergeCatalog({brands: [{name: brand, aliases: []}], catalog: [], retailers: []},
+    {brands: [], strains: [], retailers: [], offers: [
+      {public_json: JSON.stringify(source), source_url: url, price_cents: 6500},
+    ]});
+  const [published] = catalog;
+  const card = model.enriched(published);
+  assert.equal(published.menu_strain, 'Buttery Tartz');
+  assert.equal(card.displayStrain, 'Buttery Tartz');
+  assert.equal(card.displayBrand, brand);
+  assert.equal(card.pack.total, 1);
+  assert.equal(card.price, 65);
+  assert.equal(model.offerTypeLabel(card), 'Distillate (assumed)');
+  assert.equal(model.canonicalListingHeading('- 1g Live Badder - Buttery Tartz'), 'Buttery Tartz');
+  assert.equal(model.canonicalListingHeading('Buttery Tartz'), 'Buttery Tartz');
+});
