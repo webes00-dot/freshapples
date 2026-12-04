@@ -1,5 +1,6 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {retailerClosure, withRetailerClosure} from '../src/retailer-closures.js';
+import {isExcludedOffer} from '../src/offer-exclusions.js';
 
 function update(filename, transform) {
   const path = new URL('../dist/data/' + filename, import.meta.url);
@@ -10,7 +11,7 @@ function update(filename, transform) {
   }
 }
 
-const active = rows => rows.filter(row => !retailerClosure(row));
+const active = rows => rows.filter(row => !retailerClosure(row) && !isExcludedOffer(row));
 update('site-data.json', snapshot => ({
   ...snapshot, catalog: active(snapshot.catalog), retailers: snapshot.retailers.map(withRetailerClosure),
 }));

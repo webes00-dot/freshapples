@@ -3,6 +3,7 @@ import { catalogLinkKey } from './scanner-retired-links.js';
 import reviewedMenuIdentities from '../collector/config/reviewed_menu_identities.json' with { type: 'json' };
 import { menuIdentityResolver } from './menu-title.js';
 import { retailerClosure, withRetailerClosure } from './retailer-closures.js';
+import { isExcludedOffer } from './offer-exclusions.js';
 import cultivarSourceRules from '../config/cultivar-source-rules.json' with { type: 'json' };
 
 const normalize = value => String(value ?? '').normalize('NFKD')
@@ -314,7 +315,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
   const catalog = [];
   const productKeys = new Map();
   for (const entry of snapshot.catalog) {
-    if (retired.has(catalogLinkKey(entry.url)) || retailerClosure(entry) || catalogModel.isTincture(entry)) continue;
+    if (isExcludedOffer(entry) || retired.has(catalogLinkKey(entry.url)) || retailerClosure(entry) || catalogModel.isTincture(entry)) continue;
     const offer = enrich(entry);
     const key = listingKey(offer);
     const index = key && productKeys.get(key);
@@ -328,7 +329,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
   }
   for (const row of offers) {
     const offer = JSON.parse(row.public_json);
-    if (retired.has(catalogLinkKey(row.source_url)) ||
+    if (isExcludedOffer(offer) || retired.has(catalogLinkKey(row.source_url)) ||
         retailerClosure({...offer, url: row.source_url}) || catalogModel.isTincture(offer)) continue;
     const product = enrich({
       id: offer.id, retailer_id: offer.store_id, retailer: offer.retailer,
