@@ -22,7 +22,7 @@ function productSlug(url){
  }catch{return "";}
 }
 function typeOf(o){
- if(isTincture(o))return null;
+ if(isTincture(o)||hasUnverifiedProductForm(o))return null;
  // Owner-confirmed: Kodjo's Dizgo Cherry Kush 1g listing is a preroll despite menu category.
  if(String(o.id||"")==="2e7da1544f83ac7cc0f1" || /kodjos\.dispensary\.shop\/rec\/flower\/pdp\/cherry-kush\//i.test(String(o.url||"")))return "Preroll";
  // Kodjo's MAC V2 five-pack is a 2.5g preroll multipack despite its Flower menu category.
@@ -119,11 +119,16 @@ function renderedDecimalWeight(o){
  const decimal=sizes[0][1];
  return Number(o.package_g)===Number(decimal.slice(1))?numeric(decimal):null;
 }
-function northparkBumperPack(o){
+function hasUnverifiedProductForm(o){
+ // Owner flagged the exact imported SKU; other Blue Dream variants have separate identities.
+ return o.source_method==="thc_minnesota_historical_price_observation"&&
+  o.source_product_id==="3e16db58-95a5-4e66-8669-a79ae93bfbb4";
+}
+function northparkPrerollPack(o){
  const brand=canonicalBrand(o.menu_brand||o.brand||o.brand_family||o.observed_brand);
  if(brand!=="Northpark Cannabis"||typeOf(o)!=="Preroll")return null;
  const title=[o.raw_scanned_product_name,o.product_name,o.strain,o.menu_strain].filter(Boolean).join(" | ");
- if(!/\bbumper\s+o\.?\s*g\b/i.test(title))return null;
+ if(!/\b(?:bumper\s+o\.?\s*g|fog\s+dog)\b/i.test(title))return null;
  const threePack=/\b3\s*[- ]?\s*(?:packs?|pks?|cts?|counts?)\b|\b3\s*[x×]\s*(?:0?\.3[03]?|1(?:\.0)?)\s*g\b/i;
  if(!threePack.test(title)&&!(o.reviewed_identity&&Number(o.pack_count)===3))return null;
  const weight=numeric(o.package_g);
@@ -133,7 +138,7 @@ function packOf(o){
  const text=String(o.raw_scanned_product_name||o.product_name||o.strain||"");
  const corrected=kodjoWilfunk.test(o.url);
  const halfGramPack=halfGramFivePack(o);
- const northparkPack=northparkBumperPack(o);
+ const northparkPack=northparkPrerollPack(o);
  const actual=corrected||halfGramPack?2.5:northparkPack?.nominal_g??renderedDecimalWeight(o)??numeric(o.package_g);
  const reviewedCount=corrected||halfGramPack?5:northparkPack?.count??
   (o.reviewed_identity && Number.isInteger(o.pack_count) && o.pack_count>1 ? o.pack_count : null);
@@ -1074,5 +1079,5 @@ function groupOffers(input){
  }
  return [...byKey.values()].sort((a,b)=>a.strain.localeCompare(b.strain)||a.brand.localeCompare(b.brand)||a.type.localeCompare(b.type));
 }
-return {typeOf,extractTypeOf,extractFormOf,productFormFilters,matchesTypeFilter,offerTypeLabel,priceCategoryOf,extractPriceCategories,packOf,halfGramFivePack,northparkBumperPack,renderedDecimalWeight,filterSize,cleanStrain,canonicalBrand,canonicalListingHeading,menuStrainType,enriched,groupOffers,priceComparisonMinimums,rankPriceCaptures,isTincture};
+return {typeOf,extractTypeOf,extractFormOf,productFormFilters,matchesTypeFilter,offerTypeLabel,priceCategoryOf,extractPriceCategories,packOf,halfGramFivePack,northparkPrerollPack,hasUnverifiedProductForm,renderedDecimalWeight,filterSize,cleanStrain,canonicalBrand,canonicalListingHeading,menuStrainType,enriched,groupOffers,priceComparisonMinimums,rankPriceCaptures,isTincture};
 });

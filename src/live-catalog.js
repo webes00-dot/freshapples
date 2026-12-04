@@ -275,7 +275,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
   function enrich(offer) {
     const retailer = catalogRetailers.get(offer.retailer_id);
     const reviewedIdentity = reviewedMenuIdentity(offer.url);
-    const reviewedPack = catalogModel.northparkBumperPack(offer);
+    const reviewedPack = catalogModel.northparkPrerollPack(offer);
     const brand = findBrand(reviewedIdentity?.brand || offer.brand_family) || findBrand(offer.brand);
     const keepReviewedFields = reviewed(offer) && !reviewedIdentity;
     const correctedWeight = reviewedPack?.nominal_g ?? (catalogModel.halfGramFivePack(offer) ? 2.5
@@ -289,6 +289,8 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
       : /\blive rosin\b/.test(title) && catalogModel.typeOf(offer) === 'Concentrates' ? 'Live Rosin' : '';
     return {
       ...offer,
+      ...(catalogModel.hasUnverifiedProductForm(offer)
+        ? {category: 'Unverified', source_category: offer.source_category || offer.category} : {}),
       ...(correctedWeight !== null ? {package_g: correctedWeight} : {}),
       ...(reviewedPack ? {pack_count: reviewedPack.count, pack_unit_g: reviewedPack.unit_g} : {}),
       ...(reviewedIdentity ? {reviewed_identity: true} : {}),
