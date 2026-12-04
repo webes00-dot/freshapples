@@ -284,6 +284,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers}) {
       : /\blive rosin\b/.test(title) && catalogModel.typeOf(offer) === 'Concentrates' ? 'Live Rosin' : '';
     return {
       ...offer,
+      ...(catalogModel.halfGramFivePack(offer) ? {package_g: 2.5} : {}),
       ...(reviewedIdentity ? {reviewed_identity: true} : {}),
       ...values({
         retailer: retailer?.name, address: retailer?.address,

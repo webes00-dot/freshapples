@@ -88,11 +88,18 @@ function priceCategoryOf(offer, form=typeOf(offer)){
 }
 const slashPack=/(?:^|[\s|])(\d+(?:\.\d+)?|\.\d+)\s*g\s*\/\s*(\d{1,2})\s*(?:pk|packs?|ct)\b/i;
 const fractionGram=/^([1-9]\d*)\s*\/\s*([1-9]\d*)\s*g(?:rams?)?\s+/i;
+const halfGramFivePackTitle=/(?:^|[\s|(])0?\.50*\s*(?:g|grams?)\s+(?:mini\s+)?pre[- ]?rolls?\s*[-–—,:]?\s*5\s*-?\s*(?:packs?|pks?|ct)\b/i;
+function halfGramFivePack(o){
+ const weight=numeric(o.package_g);
+ return (weight===null||weight===5||weight===2.5) &&
+  halfGramFivePackTitle.test(String(o.raw_scanned_product_name||o.product_name||""));
+}
 function packOf(o){
  const text=String(o.raw_scanned_product_name||o.product_name||o.strain||"");
  const corrected=kodjoWilfunk.test(o.url);
- const actual=corrected?2.5:numeric(o.package_g);
- const reviewedCount=corrected?5:o.reviewed_identity && Number.isInteger(o.pack_count) && o.pack_count>1 ? o.pack_count : null;
+ const halfGramPack=halfGramFivePack(o);
+ const actual=corrected||halfGramPack?2.5:numeric(o.package_g);
+ const reviewedCount=corrected||halfGramPack?5:o.reviewed_identity && Number.isInteger(o.pack_count) && o.pack_count>1 ? o.pack_count : null;
  const mult=text.match(/\b(\d{1,2})\s*[xX×]\s*(0?\.\d+|\d+(?:\.\d+)?)\s*g\b/i)||text.match(/\b(\d{1,2})\s*(?:pk|pack|count|ct)\s*(?:of)?\s*[xX×]?\s*(0?\.\d+|\d+(?:\.\d+)?)\s*g\b/i);
  const reverse=text.match(/(?:^|[\s(])(\d+\.\d+|\.\d+|\d+)\s*g?\s*[xX×]\s*(\d{1,2})\b/i)||text.match(slashPack);
  const pack=text.match(/\b(\d{1,2})\s*(?:-?\s*pack|pk|ct)\b/i)||text.match(/\b(\d{1,2})\s*[xX×]\s*(?:pre.?rolls?|joints?)\b/i);
@@ -1011,5 +1018,5 @@ function groupOffers(input){
  }
  return [...byKey.values()].sort((a,b)=>a.strain.localeCompare(b.strain)||a.brand.localeCompare(b.brand)||a.type.localeCompare(b.type));
 }
-return {typeOf,extractTypeOf,extractFormOf,productFormFilters,matchesTypeFilter,offerTypeLabel,priceCategoryOf,extractPriceCategories,packOf,filterSize,cleanStrain,canonicalBrand,enriched,groupOffers,priceComparisonMinimums,rankPriceCaptures,isTincture};
+return {typeOf,extractTypeOf,extractFormOf,productFormFilters,matchesTypeFilter,offerTypeLabel,priceCategoryOf,extractPriceCategories,packOf,halfGramFivePack,filterSize,cleanStrain,canonicalBrand,enriched,groupOffers,priceComparisonMinimums,rankPriceCaptures,isTincture};
 });
