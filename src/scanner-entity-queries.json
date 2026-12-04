@@ -35,6 +35,10 @@
     "sql": "INSERT INTO brands (canonical_name, research_status, raw_json) VALUES (?, 'needs_review', ?) ON CONFLICT(canonical_name) DO UPDATE SET research_status=excluded.research_status, raw_json=excluded.raw_json, updated_at=CURRENT_TIMESTAMP WHERE brands.research_status='scanner_hold' AND json_extract(brands.raw_json,'$.source')='scanner'",
     "params": 2
   },
+  "publish_observed_brand": {
+    "sql": "INSERT INTO brands (canonical_name, research_status, raw_json) SELECT ?1, 'needs_review', ?2 WHERE NOT EXISTS (SELECT 1 FROM brands WHERE lower(trim(canonical_name)) = lower(?1)) AND NOT EXISTS (SELECT 1 FROM entity_aliases WHERE lower(entity_type) = 'brand' AND lower(trim(observed_name)) = lower(?1) AND lower(action) IN ('normalize', 'canonical')) AND EXISTS (SELECT count(*) FROM scanner_offers WHERE source_url IN (SELECT value FROM json_each(?2, '$.supporting_urls')) AND lower(trim(json_extract(public_json, '$.observed_brand'))) = lower(?1) HAVING count(DISTINCT retailer_key) >= 2 AND count(DISTINCT source_url) >= 2) ON CONFLICT(canonical_name) DO NOTHING RETURNING canonical_name",
+    "params": 2
+  },
   "add_strain": {
     "sql": "INSERT INTO strains (canonical_name, review_status, raw_json) VALUES (?, 'needs_review', ?) ON CONFLICT(canonical_name) DO UPDATE SET review_status=excluded.review_status, raw_json=excluded.raw_json, updated_at=CURRENT_TIMESTAMP WHERE strains.review_status='scanner_hold' AND json_extract(strains.raw_json,'$.source')='scanner'",
     "params": 2

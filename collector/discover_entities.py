@@ -30,7 +30,7 @@ FLOWHUB_PRODUCT = re.compile(r"/(?:rec|med)/[^/]+/pdp/[^/]+/v/([^/]+)/?", re.I)
 AGGREGATORS = ("leafly.com", "weedmaps.com", "jointcommerce.com",
                "twincitycannabis.com", HUB, "thcminnesota.com",
                "google.com", "facebook.com", "instagram.com")
-CHECKED_SOURCES = {"jsonld", "flowhub_html_card_review_only", "tymber_html_card"}
+CHECKED_SOURCES = {"jsonld", "flowhub_html_card_review_only", "tymber_html_card", "legacy_html_card"}
 REVIEW_REASONS = ("scanner_new_entity", "scanner_identity_uncertain", "scanner_retailer_conflict",
                   "scanner_single_source", "scanner_reclassified")
 STRAIN_CATEGORIES = {"flower", "preroll", "pre roll", "infused preroll", "infused pre roll",
@@ -98,6 +98,9 @@ class D1:
             "Authorization": "Bearer " + self.token, "Content-Type": "application/json",
             "User-Agent": "MNtrees-Scanner/1.0",
         })
+        if all(command["operation"] == "publish_observed_brand" for command in commands):
+            # A scan and the Worker deploy may start together on the same push.
+            return request_json(request, attempts=18, retry_statuses=(403, 404, 405, 429, 502, 503))
         return request_json(request, attempts=8)
 
 
@@ -422,10 +425,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phase", choices=("retailers", "products"))
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--publish-brands", action="store_true",
+                        help="Create only verified brand records after publishing listings")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--targets", type=Path)
     options = parser.parse_args()
+    if options.publish_brands and (options.phase != "products" or not options.dry_run):
+        parser.error("--publish-brands requires products --dry-run")
     db = D1()
+    published_brands = []
     if options.phase == "retailers":
         current = db.query("retailers")
         try:
@@ -460,8 +468,15 @@ def main():
         offers = json.loads((ROOT / "data" / "candidate_products.json").read_text(encoding="utf-8"))
         commands, events = discover_products(offers, indexes)
         result = save(db, commands, events, dry_run=options.dry_run)
+        if options.publish_brands:
+            publications = [statement("publish_observed_brand", *item["params"])
+                            for item in commands if item["operation"] == "add_brand"]
+            for start in range(0, len(publications), 20):
+                for rows in db.batch(publications[start:start + 20]):
+                    published_brands.extend(row["canonical_name"] for row in rows)
+            print(f"New brand records created: {len(published_brands)}")
     report = {"checked_at": datetime.now(timezone.utc).isoformat(), "dry_run": options.dry_run,
-              "phase": options.phase, "events": result}
+              "phase": options.phase, "events": result, "published_brands": published_brands}
     options.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"{options.phase}: {len(result)} discovery events")
     if summary := os.getenv("GITHUB_STEP_SUMMARY"):

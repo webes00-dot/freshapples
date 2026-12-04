@@ -17,11 +17,16 @@ from pathlib import Path
 from tymber_adapter import extract_cards
 from brand_aliases import canonical_brand
 from flowhub_adapter import extract_cards as extract_flowhub_cards
+from legacy_menu_adapter import extract_cards as extract_legacy_cards
 from track_menu_misses import menu_page
 from retailer_closures import is_closed_retailer
 
 ROOT = Path(__file__).resolve().parent
 UTC = dt.timezone.utc
+MENU_CARD_ADAPTERS = {
+    "shop.mnthc.co": ("tymber_html_card", extract_cards),
+    "legacycannabismn.com": ("legacy_html_card", extract_legacy_cards),
+}
 
 def now():
     return dt.datetime.now(UTC).isoformat(timespec="seconds")
@@ -217,13 +222,15 @@ def scan_target(target, extra_categories, checked_at, delay):
                      if (item := extract_product(node, target["retailer"], result["url"], checked_at, target["license"]))]
             # Tymber menu product cards expose linked products and visible prices,
             # but usually not Product JSON-LD. Keep offers store-specific.
-            if "shop.mnthc.co" in urllib.parse.urlsplit(result["url"]).hostname.lower():
-                for offer in extract_cards(result["html"], result["url"]):
+            hostname = urllib.parse.urlsplit(result["url"]).hostname or ""
+            if hostname in MENU_CARD_ADAPTERS:
+                source_method, adapter = MENU_CARD_ADAPTERS[hostname]
+                for offer in adapter(result["html"], result["url"]):
                     item = {
                         **offer, "retailer": target["retailer"],
                         "store_id": target["license"], "source_id": "",
                         "observed_brand": offer["brand"], "observed_strain": offer["strain"],
-                        "checked_at": checked_at, "source_method": "ty mber_html_card".replace(" ", ""),
+                        "checked_at": checked_at, "source_method": source_method,
                         "stock_status": "not_verified", "weight_status": "title_explicit",
                     }
                     identity = f'{item["store_id"]}|{item["url"]}|{item["product_name"]}'
@@ -232,7 +239,6 @@ def scan_target(target, extra_categories, checked_at, delay):
             # Flowhub/dispensary.shop product cards have direct product links
             # and advertised price text. Extract as review-only until an
             # independent detail-page validator is implemented.
-            hostname = urllib.parse.urlsplit(result["url"]).hostname or ""
             if hostname.endswith(".dispensary.shop"):
                 for offer in extract_flowhub_cards(result["html"], result["url"]):
                     item = {
