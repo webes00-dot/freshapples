@@ -666,7 +666,27 @@ function isTwinCitiesGreenDiesel(o){
     url.pathname.toLowerCase()==="/rec/flower/pdp/pouch-3.5g-green-diesel/v/111fe423-c359-47e1-b728-71ba093fb4a7";
  } catch { return false; }
 }
+const strainTypeSuffix=/\s*\(\s*([is]\s*\/\s*h|[ish])\s*\)\s*$/i;
+const sourceStrainTypes={I:"Indica",S:"Sativa",H:"Hybrid","I/H":"Indica-leaning Hybrid","S/H":"Sativa-leaning Hybrid"};
+function menuStrainType(value){
+ const text=String(value||"").trim();
+ const code=text.match(strainTypeSuffix)?.[1]||text;
+ return sourceStrainTypes[code.replace(/\s+/g,"").toUpperCase()]||"";
+}
+const hardwareHeading=/^(?:all[- ]in[- ]one|aio)(?:\s+vape)?\s*[-–—:]?$/i;
+function canonicalListingHeading(value){
+ const name=String(value||"").trim().replace(strainTypeSuffix,"")
+  .replace(/\s+pre[- ]?rolls?[- ](?:ix|x)$/i,"").trim();
+ if(/^(?:gg\s*#?\s*4|gorilla\s+glue(?:\s*#?\s*4)?)$/i.test(name))return "Gorilla Glue #4";
+ if(/^orangade$/i.test(name))return "Orangeade";
+ if(hardwareHeading.test(name))return "Strain not specified";
+ return reviewedGranddaddy(name)||name;
+}
 function enriched(o){
+ const offer=baseEnriched(o);
+ return {...offer,displayStrain:canonicalListingHeading(offer.displayStrain)};
+}
+function baseEnriched(o){
  if(isTwinCitiesGreenDiesel(o))return {...o,displayStrain:"Green Diesel",displayType:typeOf(o),pack:packOf(o),
    displayBrand:canonicalBrand(o.menu_brand||o.brand)||"Brand not confirmed",
    retailer:String(o.retailer||"").trim()};
@@ -936,15 +956,6 @@ function groupOffers(input){
   o.displayStrain=original.menu_strain || confirmedMnLoon?.strain || confirmedReviewedTitle?.strain || canonicalSkywalker(o.displayStrain) || canonicalSkywalker(original.master_strain) || original.master_strain || canonicalPublishedHeading(o.displayStrain);
   if(confirmedMnLoon&&!original.menu_brand)o.displayBrand="MN Loon";
   if(/^(?:the\s+)?soap$/i.test(o.displayStrain))o.displayStrain="Soap";
-  // Owner-requested comparison grouping: Skywalker, Skywalker OG and
-  // Skywalker Kush share one shopper card, while the offer metadata retains
-  // its exact master-approved cultivar variant for transparency.
-  const skywalkerVariant=canonicalSkywalker(o.displayStrain);
-  if(skywalkerVariant){
-    if(skywalkerVariant!=="Skywalker")
-      o.product_variant=[skywalkerVariant, o.product_variant].filter(Boolean).join(" · ");
-    o.displayStrain="Skywalker";
-  }
   const confirmedDizgo=dizgoTitleIdentity(original)||dizgoTitleIdentity(o);
   if(confirmedDizgo){
     o.displayStrain=confirmedDizgo.strain;
@@ -983,7 +994,15 @@ function groupOffers(input){
   // not create duplicate cards when an approved alias already exists.
   if(original.menu_strain)o.displayStrain=original.menu_strain;
   if(original.menu_brand)o.displayBrand=canonicalBrand(original.menu_brand);
-  o.displayStrain=canonicalPublishedHeading(o.displayStrain);
+  o.displayStrain=canonicalPublishedHeading(canonicalListingHeading(o.displayStrain));
+  if(!isValidDisplayStrain(o.displayStrain))continue;
+  // Keep the owner-approved comparison grouping after all source name overrides.
+  const skywalkerVariant=canonicalSkywalker(o.displayStrain);
+  if(skywalkerVariant){
+    if(skywalkerVariant!=="Skywalker")
+      o.product_variant=[skywalkerVariant,o.product_variant].filter(Boolean).join(" · ");
+    o.displayStrain="Skywalker";
+  }
   // Same Looner 1g disposable is labeled Sweet Orange/Sweet Oranges across retailers.
   if(/^sweet\s+oranges?$/i.test(o.displayStrain) &&
      /^(?:looner|looner cannabis)$/i.test(String(o.displayBrand||original.brand||"").trim()))
@@ -1018,5 +1037,5 @@ function groupOffers(input){
  }
  return [...byKey.values()].sort((a,b)=>a.strain.localeCompare(b.strain)||a.brand.localeCompare(b.brand)||a.type.localeCompare(b.type));
 }
-return {typeOf,extractTypeOf,extractFormOf,productFormFilters,matchesTypeFilter,offerTypeLabel,priceCategoryOf,extractPriceCategories,packOf,halfGramFivePack,filterSize,cleanStrain,canonicalBrand,enriched,groupOffers,priceComparisonMinimums,rankPriceCaptures,isTincture};
+return {typeOf,extractTypeOf,extractFormOf,productFormFilters,matchesTypeFilter,offerTypeLabel,priceCategoryOf,extractPriceCategories,packOf,halfGramFivePack,filterSize,cleanStrain,canonicalBrand,canonicalListingHeading,menuStrainType,enriched,groupOffers,priceComparisonMinimums,rankPriceCaptures,isTincture};
 });

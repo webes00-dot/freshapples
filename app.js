@@ -298,6 +298,8 @@ $('alphabetNav').addEventListener('click',e=>{
  }
 });
 function strainClass(value){
+ const shorthand=catalog.menuStrainType(value);
+ if(shorthand)return shorthand;
  const s=String(value||'').toLowerCase().trim();
  if(!s)return '';
  if(s.includes('sativa-leaning hybrid'))return 'Sativa-leaning Hybrid';
@@ -314,8 +316,13 @@ function strainTypeFor(o,consensus){
  // Use the same authoritative classification for filters, cards, and Top 10.
  // Explicit menu types are fallback evidence, never an override of owner review.
  return reviewedTypeFor(o.displayStrain)||strainClass(o.strain_type)||
+   sourceTitleStrainType(o)||
    strainClass((o.product_name||'').match(/(?:^|[|,() -])(sativa|indica|hybrid)(?:$|[|,() -])/i)?.[1])||
    consensus.get(key)||'';
+}
+function sourceTitleStrainType(o){
+ return catalog.menuStrainType(o.raw_scanned_product_name)
+   ||catalog.menuStrainType(o.product_name)||catalog.menuStrainType(o.strain);
 }
 function reconcileRetailers(){
  const byName=new Map();
@@ -427,7 +434,7 @@ function renderTopStrains(enriched){
   if(offer.availability_status==='coming_soon')continue;
   const name=String(offer.displayStrain||'').trim();
   const retailer=String(offer.retailer_id||[offer.retailer,offer.city,offer.address].filter(Boolean).join('|')).trim().toLocaleLowerCase();
-  if(!name||!retailer)continue;
+  if(!name||name==='Strain not specified'||!retailer)continue;
   const key=name.toLocaleLowerCase();
   if(!byStrain.has(key))byStrain.set(key,{name,retailers:new Set(),offers:0,types:new Set()});
   const item=byStrain.get(key);
@@ -480,7 +487,7 @@ function render(){
  const evidence=new Map();
  for(const o of enriched){
   if(!['Flower','Preroll'].includes(o.displayType))continue;
-  const type=strainClass(o.strain_type)||strainClass(o.product_name.match(/(?:^|[|,() -])(sativa|indica|hybrid)(?:$|[|,() -])/i)?.[1]);
+  const type=strainClass(o.strain_type)||sourceTitleStrainType(o)||strainClass(o.product_name.match(/(?:^|[|,() -])(sativa|indica|hybrid)(?:$|[|,() -])/i)?.[1]);
   if(!type)continue;
   const key=String(o.displayStrain||'').toLowerCase().trim();
  if(!key)continue;
@@ -488,7 +495,7 @@ function render(){
   evidence.get(key).add(type);
  }
  const consensus=new Map([...evidence].filter(([,types])=>types.size===1).map(([key,types])=>[key,[...types][0]]));
- for(const o of enriched)o.displayStrainType=['Flower','Preroll'].includes(o.displayType)?strainTypeFor(o,consensus):'';
+ for(const o of enriched)o.displayStrainType=['Flower','Preroll'].includes(o.displayType)?strainTypeFor(o,consensus):sourceTitleStrainType(o);
 
  const category=$("category"),selectedCategory=category.value;
  const categories=[["Flower","Flower"],["Preroll","Pre-rolls"],...catalog.productFormFilters,
@@ -536,7 +543,9 @@ function render(){
   renderTopStrains(enriched);
  }
  const term=$('search').value.trim().toLowerCase();
- const filtered=enriched.filter(o=>[o.displayStrain,o.displayBrand,o.retailer,o.city,o.strain,o.product_name,[o.displayStrain,o.product_variant].join(' ')].some(v=>String(v||'').toLowerCase().includes(term))
+ const canonicalTerm=catalog.canonicalListingHeading(term).toLowerCase();
+ const filtered=enriched.filter(o=>(canonicalTerm!=='strain not specified'&&o.displayStrain.toLowerCase()===canonicalTerm
+   ||[o.displayStrain,o.displayBrand,o.retailer,o.city,o.strain,o.product_name,[o.displayStrain,o.product_variant].join(' ')].some(v=>String(v||'').toLowerCase().includes(term)))
    &&catalog.matchesTypeFilter(o,category.value,o.displayType)
    &&(!$('brand').value||o.displayBrand===$('brand').value)
    &&(retailerLink ? matchesRetailerLink(o) : (!$('store').value||o.retailer===$('store').value))

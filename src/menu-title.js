@@ -1,5 +1,6 @@
 import titleRules from './menu-title-rules.json' with { type: 'json' };
 import strainAliases from './menu-strain-aliases.json' with { type: 'json' };
+import catalogModel from '../catalog-model.js';
 
 const normalize = value => String(value ?? '').normalize('NFKD')
   .replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -30,6 +31,7 @@ const prerollPackage = value => packOnly(value) || (totalPack.test(value) && !va
 const vapePackage = /^(?:(?:\d*\.?\d+\s*g(?:m|rams?)?)\s+)?(?:(?:cured|live|hash)\s+)?(?:(?:rosin|resin|distillate)\s+)?(?:vape\s+)?(?:cartridges?|carts?|disposables?)(?:\s+only)?$/i;
 const vapeHeadingPrefix = /^(?:(?:dispo(?:sable)?(?:\s+vape)?|vape\s+pen|cartridge|cart)\s*[-–—:]\s*)/i;
 const vapeHeadingSuffix = /\s*(?:[-–—]\s*)?(?:(?:indica|sativa|hybrid)\s+)?(?:dispo(?:sable)?(?:\s+vape)?|vape\s+pen|cartridge|cart)(?:\s+\d*\.?\d+\s*g)?$/i;
+const allInOneTitle = /\b(?:all[- ]in[- ]one|aio)\s+vape\s*[-–—:]\s*\d*\.?\d+\s*g(?:rams?)?\s+(?:mixed\s+)?(.+)$/i;
 const blendSuffix = /\/\s*mixed\s+strains?$/i;
 const unsafeHeading = value => potency.test(value) && !/[a-z]/i.test(value.replace(/(?:total|THC|CBD)/ig, ''))
   || menuDetail.test(value) || vapePackage.test(value) || packaging.test(value) || weightedGrade.test(value);
@@ -190,7 +192,8 @@ function readTitle(offer, index, findStrain) {
     if (field && !unsafeHeading(field) && /[a-z]/i.test(field)) candidates.push(field);
   }
   if (candidates.length === 1) {
-    const strain = candidates[0];
+    const strain = catalogModel.canonicalListingHeading(candidates[0]);
+    changed ||= strain !== candidates[0];
     const known = changed ? null : findStrain(strain);
     if (changed || (known && normalize(known.canonical_name) !== normalize(strain))) return {strain, brand};
   }
@@ -212,10 +215,17 @@ export function menuIdentityResolver(directory, findStrain, existingIdentity, fi
     const category = normalize(offer.category);
     const isPreroll = /pre ?roll/.test(category);
     const titleMetadata = (value = '') => potencyAndType.test(isPreroll ? value.replace(prerollFormSuffix, '') : value)
-      || (isPreroll && (totalPack.test(value) || prerollPackPrefix.test(value) || packOnly(value)));
+      || (isPreroll && (totalPack.test(value) || prerollPackPrefix.test(value) || packOnly(value)))
+      || catalogModel.canonicalListingHeading(value) !== String(value ?? '').trim();
     if (offer.brand && offer.product_name === offer.strain && offer.strain === offer.master_strain
       && !titleMetadata(offer.product_name)) return null;
     const sourceTitle = offer.product_name || offer.raw_scanned_product_name || offer.strain || '';
+    const hardware = /^vapes?$/.test(category) && sourceTitle.match(allInOneTitle);
+    if (hardware) {
+      const name = canonicalStrain(catalogModel.canonicalListingHeading(hardware[1]));
+      const known = resolveStrain(name) || findPublicStrain(name);
+      if (known) return {strain: known.canonical_name, brand: index.names.get(normalize(offer.brand))};
+    }
     let parsed = readTitle(offer, index, resolveStrain);
     if (parsed?.strain === 'Strain not specified' && isPreroll && prerollPackage(offer.product_name || offer.strain)) {
       const master = resolveStrain(offer.master_strain) || findPublicStrain(offer.master_strain);

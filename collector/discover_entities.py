@@ -52,6 +52,8 @@ TITLE_RULES = {name: re.compile(pattern, re.I) for name, pattern in json.loads(
 STRAIN_ALIASES = json.loads((ROOT.parent / "src" / "menu-strain-aliases.json").read_text(encoding="utf-8"))
 REVIEWED_MENU_IDENTITIES = json.loads((ROOT / "config" / "reviewed_menu_identities.json").read_text(encoding="utf-8"))
 PREROLL_SUFFIX = re.compile(r"(?:^|[\s–—-]+)" + TITLE_RULES["prerollLine"].pattern + "$", re.I)
+STRAIN_TYPE_SUFFIX = re.compile(r"\s*\(\s*(?:[is]\s*/\s*h|[ish])\s*\)\s*$", re.I)
+PREROLL_IX_SUFFIX = re.compile(r"\s+pre[- ]?rolls?[- ](?:ix|x)$", re.I)
 
 
 def key(value):
@@ -298,7 +300,8 @@ def strain_name(title, brand, category=""):
     is_preroll = "roll" in category
     distinct = []
     for field in fields:
-        field = TITLE_RULES["potency"].sub("", field.strip())
+        field = STRAIN_TYPE_SUFFIX.sub("", field.strip())
+        field = TITLE_RULES["potency"].sub("", field)
         field = TITLE_RULES["packSuffix"].sub("", field).strip()
         field = PACKAGE_SUFFIX.sub("", field).strip(" -–—,")
         if category == "flower":
@@ -322,16 +325,19 @@ def strain_name(title, brand, category=""):
         if not field or DETAIL.fullmatch(field) or TITLE_RULES["packaging"].fullmatch(field):
             continue
         if is_preroll:
-            field = PREROLL_SUFFIX.sub("", TITLE_RULES["stickLine"].sub("", field))
+            field = PREROLL_IX_SUFFIX.sub("", PREROLL_SUFFIX.sub("", TITLE_RULES["stickLine"].sub("", field)))
         if field:
             distinct.append(field)
     if len(distinct) != 1:
         return ""
     name = distinct[0]
+    alias = STRAIN_ALIASES.get(key(name))
+    if alias:
+        return alias
     if (FORMAT.search(name) or PLACEHOLDER.fullmatch(name)
             or re.search(r"\d\s*(?:%|g\b|mg\b|ct\b|p(?:a)?ck\b)|\d\s*[./]\s*\d|[$@!#]|\b(?:THC|CBD)\b", name, re.I)):
         return ""
-    return STRAIN_ALIASES.get(key(name), name)
+    return name
 
 
 def acceptable(label):
