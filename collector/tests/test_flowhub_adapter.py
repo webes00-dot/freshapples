@@ -32,6 +32,11 @@ class FlowhubAdapterTests(unittest.TestCase):
         offers=extract_cards(html,BASE)
         self.assertEqual(len(offers),1)
         self.assertEqual(offers[0]["category"],"Concentrate")
+    def test_concentrate_card_preserves_leading_decimal(self):
+        html='<a href="/rec/view/pdp/p/v/sku2">Live Rosin Limesickle Concentrates THC: 74% $70.00/.5g Add to Bag</a>'
+        offers=extract_cards(html,BASE)
+        self.assertEqual(len(offers),1)
+        self.assertEqual(offers[0]["package_g"],0.5)
     def test_mantine_inline_style_does_not_corrupt_product_card(self):
         html=('''<a style="text-decoration:unset" data-discover="true" href="/rec/flower/pdp/cap-junky/v/abc123">
           <style data-mantine-styles="inline">.random{min-height:12px}''' + 'very-long-css-'*80 +

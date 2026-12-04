@@ -14,7 +14,8 @@ OUTPUT=Path("data/rendered_menu_candidates.json")
 CATALOG=Path("data/auto_menu_offers.json")
 HISTORY=Path("data/menu_price_history.json")
 PRICE=re.compile(r"\$\s*(\d{1,4}(?:\.\d{2})?)")
-WEIGHT=re.compile(r"\b(?:1/8|1/4|1/2)\s*oz\b|\b\d+(?:\.\d+)?\s*(?:g|gram|grams)\b",re.I)
+GRAM_NUMBER=r"(?:\d+(?:\.\d+)?|\.\d+)"
+WEIGHT=re.compile(rf"\b(?:1/8|1/4|1/2)\s*oz\b|(?<![\w.]){GRAM_NUMBER}\s*(?:g|grams?)\b",re.I)
 EXCLUDE=re.compile(r"\b(?:gumm(?:y|ies)|edible|beverage|drink|vape|cartridge|tincture|topical|concentrate)\b",re.I)
 CATEGORY=re.compile(r"\b(?:flower|pre[- ]?roll|joint|eighth|quarter)\b",re.I)
 
@@ -161,7 +162,7 @@ async def main():
    if len(weight)!=1:continue
    raw=weight[0].lower().replace(" ","")
    ounces={"1/8oz":3.5,"1/4oz":7.0,"1/2oz":14.0}
-   try:grams=ounces[raw] if raw in ounces else float(re.search(r"\d+(?:\.\d+)?",raw).group())
+   try:grams=ounces[raw] if raw in ounces else float(re.match(GRAM_NUMBER,raw).group())
    except (ValueError,AttributeError):continue
    if grams<=0 or grams>28:continue
    price=item["price_candidates"][0]

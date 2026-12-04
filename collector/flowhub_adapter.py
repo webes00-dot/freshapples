@@ -12,7 +12,7 @@ import re
 from urllib.parse import urljoin, urlsplit
 
 PRICE=re.compile(r"\$\s*(\d+(?:\.\d{1,2})?)")
-WEIGHT=re.compile(r"/\s*(\d+(?:\.\d+)?)\s*g\b", re.I)
+WEIGHT=re.compile(r"/\s*(\d+(?:\.\d+)?|\.\d+)\s*g\b", re.I)
 PRODUCT_PATH=re.compile(r"/(?:rec|med)/(?:view/pdp/p|[^/]+/pdp/[^/]+)/v/[^/?#]+",re.I)
 LABEL=re.compile(r"\b(Flower|Preroll|Pre-Roll|Vapes/Carts|Vapes|Concentrates|Edibles)\b(?=\s*(?:Indica(?:-dom)?|Sativa(?:-dom)?|Hybrid|50/50|THC\s*:|CBD\s*:|$))",re.I)
 CATEGORY={"flower":"Flower","preroll":"Preroll","pre-roll":"Preroll","infused-preroll":"Infused Preroll","vapes":"Vape","vapes-carts":"Vape","vapes/carts":"Vape"}
