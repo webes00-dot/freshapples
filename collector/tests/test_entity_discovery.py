@@ -97,6 +97,49 @@ class EntityDiscoveryTests(unittest.TestCase):
             db.execute(OPERATIONS[command["operation"]]["sql"], command["params"])
         self.assertEqual(db.execute("SELECT count(*) FROM review_queue").fetchone(), (1,))
 
+    def test_publish_single_observed_brand_and_skip_an_existing_alias(self):
+        db = sqlite3.connect(":memory:")
+        db.executescript("""
+          CREATE TABLE brands (canonical_name TEXT COLLATE NOCASE UNIQUE, research_status TEXT, raw_json TEXT);
+          CREATE TABLE entity_aliases (entity_type TEXT, observed_name TEXT, canonical_name TEXT, action TEXT);
+          CREATE TABLE scanner_offers (source_url TEXT, public_json TEXT);
+        """)
+        indexes = {"brand": Names([], []), "strain": Names([], [])}
+        offer = {
+            "url": "https://example.com/store/one", "store_id": "store-one", "category": "Concentrate",
+            "source_method": "legacy_html_card", "observed_brand": "Example Co x Second Labs",
+        }
+        commands, _ = discover_products([offer], indexes, publish_observed_brands=True)
+        self.assertEqual([command["operation"] for command in commands], ["publish_observed_brand"])
+        sql = OPERATIONS["publish_observed_brand"]["sql"]
+        params = commands[0]["params"]
+        self.assertEqual(db.execute(sql, params).fetchall(), [])
+        db.execute("INSERT INTO scanner_offers VALUES (?, ?)", (offer["url"], json.dumps(offer)))
+        db.execute("INSERT INTO entity_aliases VALUES ('brand', ?, 'Example Co', 'normalize')",
+                   (offer["observed_brand"],))
+        self.assertEqual(db.execute(sql, params).fetchall(), [])
+        db.execute("DELETE FROM entity_aliases")
+        self.assertEqual(db.execute(sql, params).fetchall(), [(offer["observed_brand"],)])
+        db.execute("UPDATE brands SET canonical_name = 'Edited Name', research_status = 'reviewed'")
+        self.assertEqual(db.execute(sql, params).fetchall(), [])
+        self.assertEqual(db.execute("SELECT research_status FROM brands").fetchone(), ("reviewed",))
+
+    def test_publish_retailer_uses_location_identity_and_keeps_admin_edits(self):
+        db = sqlite3.connect(":memory:")
+        db.executescript("""
+          CREATE TABLE retailers (source_key TEXT UNIQUE, display_name TEXT, license_id TEXT,
+                                  address TEXT, menu_url TEXT, website_url TEXT, raw_json TEXT);
+          CREATE TABLE entity_aliases (entity_type TEXT, observed_name TEXT, canonical_name TEXT, action TEXT);
+        """)
+        sql = OPERATIONS["publish_observed_retailer"]["sql"]
+        original = ("MICRO-L25-000001-01-AUR", "Example Retailer", "100 Main St, Example, MN 55000",
+                    "https://example.com/menu", None, "{}")
+        self.assertEqual(db.execute(sql, original).fetchall(), [("Example Retailer",)])
+        db.execute("UPDATE retailers SET display_name = 'Edited name'")
+        self.assertEqual(db.execute(sql, original).fetchall(), [])
+        self.assertEqual(db.execute(sql, ("MICRO-L25-000002-01-AUR", *original[1:])).fetchall(), [])
+        self.assertEqual(db.execute("SELECT display_name FROM retailers").fetchall(), [("Edited name",)])
+
     def test_d1_targets_add_retailers_and_preserve_deeper_same_host_menu(self):
         legacy = [{"license": "a", "retailer": "A", "verified_direct_menu_url": "https://a.example/menu"}]
         current = [

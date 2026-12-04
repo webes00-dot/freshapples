@@ -104,12 +104,10 @@ function prepareDirectory() {
     if (!offersByStore.has(store)) offersByStore.set(store, []);
     offersByStore.get(store).push(offer);
   }
-  // The public directory is a catalog-backed retailer directory, not a list
-  // of every licensed or researched storefront. Keep zero-offer records in
-  // memory, so a later successful scan can make them visible automatically.
   groups = [...grouped.values()].map(group => {
     const allLocations = [...group.locations.values()];
-    const locations = allLocations.filter(location => productsFor(location).length > 0);
+    const locations = allLocations.filter(location =>
+      location.sourceRecords.some(store => !store.closed_location_alias && store.status !== 'closed'));
     return {
       name: group.name,
       // Ownership applies to the whole operator, including an unlisted branch.
@@ -200,9 +198,10 @@ function renderLocation(groupName, location, groupSea = false) {
 }
 
 function render() {
-  const term = norm(search.value);
-  const visible = groups.filter(group => !term || norm(group.name).includes(term) || (term === 'viero' && norm(group.name).includes('vireo')) ||
-    group.locations.some(location => location.sourceRecords.some(store => [store.name, store.legal_name, store.location_label, store.address, ...(store.retailer_aliases || [])].some(value => norm(value).includes(term)))));
+  const searchKey = value => norm(value).replace(/[^a-z0-9]+/g, ' ').trim();
+  const term = searchKey(search.value);
+  const visible = groups.filter(group => !term || searchKey(group.name).includes(term) || (term === 'viero' && norm(group.name).includes('vireo')) ||
+    group.locations.some(location => location.sourceRecords.some(store => [store.name, store.legal_name, store.location_label, store.address, ...(store.retailer_aliases || [])].some(value => searchKey(value).includes(term)))));
   status.textContent = visible.length + ' retailer groups across ' +
     visible.reduce((total, group) => total + group.locations.length, 0) + ' locations' + (term ? ' matching search' : '') + '.';
   grid.innerHTML = visible.map(group => {

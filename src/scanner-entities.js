@@ -1,17 +1,52 @@
 import queries from './scanner-entity-queries.json';
 import { scannerRun } from './scanner-ingest.js';
 
+const WRITE_OPERATIONS = {
+  publish_observed_brand: validBrandPublication,
+  publish_observed_retailer: validRetailerPublication,
+};
 const READ_ONLY_OPERATIONS = new Set(['retailers', 'brands', 'strains', 'aliases', 'reviews']);
 
+function validName(name) {
+  return typeof name === 'string' && name === name.trim() && name.length >= 2 && name.length <= 80
+    && /[a-z]/i.test(name) && !/[<>\r\n\t]/.test(name);
+}
+
+function secureUrl(value) {
+  if (typeof value !== 'string') return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 function validBrandPublication([name, rawEvidence]) {
-  if (typeof name !== 'string' || name !== name.trim() || name.length < 2 || name.length > 80
-      || !/[a-z]/i.test(name) || /[<>\r\n\t]/.test(name) || typeof rawEvidence !== 'string') return false;
+  if (!validName(name) || typeof rawEvidence !== 'string') return false;
   try {
     const evidence = JSON.parse(rawEvidence);
     return evidence.source === 'scanner' && evidence.name === name
-      && Array.isArray(evidence.supporting_urls) && evidence.supporting_urls.length >= 2
-      && evidence.supporting_urls.length <= 3 && evidence.supporting_urls.every(url =>
-        typeof url === 'string' && url.startsWith('https://'));
+      && validName(evidence.observed_brand)
+      && secureUrl(evidence.url)
+      && Array.isArray(evidence.supporting_urls) && evidence.supporting_urls.length >= 1
+      && evidence.supporting_urls.length <= 3 && evidence.supporting_urls.includes(evidence.url)
+      && evidence.supporting_urls.every(secureUrl);
+  } catch {
+    return false;
+  }
+}
+
+function validRetailerPublication([license, name, address, menu, website, rawEvidence]) {
+  if (typeof license !== 'string' || !/^[A-Z0-9]+-L\d{2}-\d{6}-\d{2}-AUR$/.test(license)
+      || !validName(name) || typeof address !== 'string' || address.length > 300
+      || !/\bMN \d{5}(?:-\d{4})?$/.test(address) || !secureUrl(menu)
+      || (website !== null && !secureUrl(website)) || typeof rawEvidence !== 'string') return false;
+  try {
+    const evidence = JSON.parse(rawEvidence);
+    return evidence.source === 'scanner' && evidence.license === license && evidence.name === name
+      && evidence.address === address && evidence.menu_url === menu
+      && evidence.website_url === website && secureUrl(evidence.discovery_url);
   } catch {
     return false;
   }
@@ -19,13 +54,13 @@ function validBrandPublication([name, rawEvidence]) {
 
 function validOperation(command) {
   if (!command || typeof command.operation !== 'string'
-      || (!READ_ONLY_OPERATIONS.has(command.operation) && command.operation !== 'publish_observed_brand')
+      || (!READ_ONLY_OPERATIONS.has(command.operation) && !Object.hasOwn(WRITE_OPERATIONS, command.operation))
       || !Object.hasOwn(queries, command.operation)) return false;
   const { params, operation } = command;
   return Array.isArray(params) && params.length === queries[operation].params
     && params.every(value => value === null || Number.isSafeInteger(value)
       || (typeof value === 'string' && value.length <= 4000))
-    && (operation !== 'publish_observed_brand' || validBrandPublication(params));
+    && (!Object.hasOwn(WRITE_OPERATIONS, operation) || WRITE_OPERATIONS[operation](params));
 }
 
 export async function scannerEntities(request, db) {

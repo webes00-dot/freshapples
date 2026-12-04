@@ -58,7 +58,7 @@ jobs:
       - name: Discover retail locations and load scan targets from D1
         if: steps.source.outputs.run_id == ''
         run: |
-          python3 collector/discover_entities.py retailers --dry-run \
+          python3 collector/discover_entities.py retailers --dry-run --publish-retailers \
             --targets "$RUNNER_TEMP/menu-targets.json" \
             --output "$RUNNER_TEMP/retailer-discoveries.json"
       - name: Scan configured retailer menus
@@ -82,13 +82,12 @@ jobs:
           else
             python3 collector/publish_offers.py --status-file data/scan-status.json
           fi
-      - name: Publish verified new brands and report strain candidates
-        if: steps.source.outputs.run_id == ''
+      - name: Create new brand cards and report strain candidates
         run: |
           python3 collector/discover_entities.py products --dry-run --publish-brands \
             --output "$RUNNER_TEMP/product-discoveries.json"
       - name: Save entity discovery report
-        if: always() && steps.source.outputs.run_id == ''
+        if: always()
         uses: actions/upload-artifact@v6
         with:
           name: mntrees-entity-discovery-${{ github.run_id }}
