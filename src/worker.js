@@ -24,7 +24,7 @@ async function cachedLiveCatalog(request, env, ctx) {
     console.error('Link retirement state unavailable', error);
     return new Response('Catalog temporarily unavailable', {status: 503});
   }
-  const cacheKey = new Request(url.origin + url.pathname + '?edge-catalog-v11&links=' + revision);
+  const cacheKey = new Request(url.origin + url.pathname + '?edge-catalog-v12&links=' + revision);
   const cache = caches.default;
   try {
     const cached = await cache.match(cacheKey);
