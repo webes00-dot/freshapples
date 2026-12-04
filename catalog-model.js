@@ -726,9 +726,10 @@ function menuStrainType(value){
  return sourceStrainTypes[code.replace(/\s+/g,"").toUpperCase()]||"";
 }
 const hardwareHeading=/^(?:all[- ]in[- ]one|aio)(?:\s+vape)?\s*[-–—:]?$/i;
+const badderHeadingPrefix=/^[\s–—-]*(?:\d*\.?\d+\s*g(?:m|rams?)?\s+)?(?:(?:live|cured)\s+)?(?:badder|budder)\s*[-–—:|]\s*(?=\S)/i;
 function canonicalListingHeading(value){
  const name=String(value||"").trim().replace(strainTypeSuffix,"")
-  .replace(/\s+pre[- ]?rolls?[- ](?:ix|x)$/i,"").trim();
+  .replace(/\s+pre[- ]?rolls?[- ](?:ix|x)$/i,"").replace(badderHeadingPrefix,"").trim();
  if(/^(?:gg\s*#?\s*4|gorilla\s+glue(?:\s*#?\s*4)?)$/i.test(name))return "Gorilla Glue #4";
  if(/^orangade$/i.test(name))return "Orangeade";
  if(hardwareHeading.test(name))return "Strain not specified";
