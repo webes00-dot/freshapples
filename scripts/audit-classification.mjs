@@ -61,13 +61,13 @@ function inspect(row) {
     || titleForms.includes(normalizedForm) || (normalizedForm === 'Concentrates' && /\b(?:concentrates?|dabs?)\b/.test(labels)));
   if (normalizedExtract?.inferred) flags.add('assumed_extraction');
   if (normalizedExtract?.inferred && !verifiedForm && !sourceFormMatches) flags.add('assumed_extraction_without_form_evidence');
-  const verifiedExtractGroup = /\bdistillates?\b/i.test(verifiedExtract) ? 'Distillate'
-    : /\b(?:rosins?|resins?)\b/i.test(verifiedExtract) ? 'Rosin / Resin' : null;
+  const verifiedExtractCategories = model.extractCategoriesIn(verifiedExtract);
+  const verifiedExtractGroup = verifiedExtractCategories.length === 1 ? verifiedExtractCategories[0] : null;
   if (verifiedExtractGroup && verifiedExtractGroup !== normalizedExtract?.category) {
     flags.add('verified_extraction_disagrees_with_display');
   }
   const extractText = key([title, sourceDescription, row.extract_type, verifiedExtract].join(' '));
-  if (/\bdistillates?\b/.test(extractText) && /\b(?:rosins?|resins?)\b/.test(extractText)) flags.add('multiple_extract_terms_review');
+  if (model.extractCategoriesIn(extractText).length > 1) flags.add('multiple_extract_terms_review');
 
   const packs = [...title.matchAll(explicitPack)];
   const quantities = distinct([count(row.pack_count), ...packs.map(x=>count(x[1])),
