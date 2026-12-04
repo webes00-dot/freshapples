@@ -203,7 +203,7 @@ test('vape and loose extract offers share comparable extract price groups', () =
     make('Example Live Rosin Infused Pre-Roll', 'Preroll', 15),
   ];
   assert.deepEqual(items.map(offer => model.priceCategoryOf(offer)), [
-    'Rosin / Resin', 'Rosin / Resin', 'Rosin / Resin', 'Rosin / Resin', 'Rosin / Resin',
+    'Rosin', 'Resin', 'Rosin', 'Resin', 'Resin',
     'Distillate', 'Distillate', 'Distillate', 'Preroll',
   ]);
   assert.equal(model.typeOf(items[0]), 'Vape');
@@ -214,7 +214,8 @@ test('vape and loose extract offers share comparable extract price groups', () =
     ...offer, menu_strain: 'Cultivar ' + i,
   }));
   const rank = type => model.rankPriceCaptures(distinct, type, 'retailer', () => ({key: 'store', name: 'Example Store'}));
-  assert.deepEqual(rank('Rosin / Resin'), [{name: 'Example Store', count: 5, avg: 50}]);
+  assert.deepEqual(rank('Rosin'), [{name: 'Example Store', count: 2, avg: 57.5}]);
+  assert.deepEqual(rank('Resin'), [{name: 'Example Store', count: 3, avg: 45}]);
   assert.deepEqual(rank('Distillate'), [{name: 'Example Store', count: 3, avg: 30}]);
 });
 
@@ -255,18 +256,21 @@ test('Good Green alias joins Good Greens in the filter and ranking without doubl
 test('product-form and extract filters overlap only when the listing supports them', () => {
   const filters = [...model.productFormFilters.map(([key]) => key), ...model.extractPriceCategories];
   const cases = [
-    [{product_name: 'Live resin 510 cartridge'}, ['Vape', 'Cart', 'Rosin / Resin'], 'Cart · Rosin / Resin'],
+    [{product_name: 'Live resin 510 cartridge'}, ['Vape', 'Cart', 'Resin'], 'Cart · Resin'],
     [{product_name: 'Distillate disposable pen'}, ['Vape', 'Pen', 'Distillate'], 'Pen · Distillate'],
-    [{product_name: 'Live resin all-in-one'}, ['Vape', 'Pen', 'Rosin / Resin'], 'Pen · Rosin / Resin'],
-    [{product_name: 'Live rosin jar', category: 'Concentrates'}, ['Puck', 'Rosin / Resin'], 'Puck · Rosin / Resin'],
+    [{product_name: 'Live resin all-in-one'}, ['Vape', 'Pen', 'Resin'], 'Pen · Resin'],
+    [{product_name: 'Live rosin jar', category: 'Concentrates'}, ['Puck', 'Rosin'], 'Puck · Rosin'],
     [{product_name: 'Distillate puck'}, ['Puck', 'Distillate'], 'Puck · Distillate'],
-    [{product_name: 'Live rosin vape pen'}, ['Vape', 'Rosin / Resin'], 'Rosin / Resin'],
-    [{product_name: 'Distillate', category: 'Concentrates'}, ['Distillate'], 'Distillate'],
-    [{extract_type: 'Live resin'}, ['Rosin / Resin'], 'Rosin / Resin'],
+    [{product_name: 'Live rosin vape pen'}, ['Vape', 'Rosin'], 'Rosin'],
+    [{product_name: 'Distillate', category: 'Concentrates'}, ['Puck', 'Distillate'], 'Distillate'],
+    [{extract_type: 'Live resin'}, ['Resin'], 'Resin'],
     [{product_name: 'AIO vape cart', category: 'Vape'}, ['Vape', 'Distillate'], 'Distillate (assumed)'],
-    [{product_name: 'Live rosin add to cart'}, ['Rosin / Resin'], 'Rosin / Resin'],
-    [{product_name: 'Example', category: 'Concentrates'}, ['Distillate'], 'Distillate (assumed)'],
+    [{product_name: 'Live rosin add to cart'}, ['Rosin'], 'Rosin'],
+    [{product_name: 'Example', category: 'Concentrates'}, ['Puck', 'Distillate'], 'Distillate (assumed)'],
     [{product_name: 'Example', price: 35, package_g: 0.5}, [], null],
+    [{product_name: 'Example Cured Sugar', category: 'Concentrates'}, ['Puck'], 'Cured Sugar'],
+    [{product_name: 'Rosin / Resin', category: 'Concentrates'}, ['Puck'], 'Concentrates'],
+    [{product_name: 'Rosin / Resin', extract_type: 'Live Rosin'}, ['Rosin'], 'Rosin'],
     [{product_name: 'Rosin infused pre-roll', category: 'Preroll'}, [], 'Preroll'],
   ];
   for (const [offer, expected, label] of cases) {
@@ -285,5 +289,12 @@ test('retailer rankings distinguish carts, pens and pucks and retain extract-onl
   assert.deepEqual(ranks('Cart'), [{name:'Shop',count:1,avg:40}]);
   assert.deepEqual(ranks('Pen'), [{name:'Shop',count:1,avg:42}]);
   assert.deepEqual(ranks('Puck'), [{name:'Shop',count:1,avg:44}]);
-  assert.deepEqual(ranks('Rosin / Resin'), [{name:'Shop',count:4,avg:43}]);
+  assert.deepEqual(ranks('Rosin'), [{name:'Shop',count:2,avg:43}]);
+  assert.deepEqual(ranks('Resin'), [{name:'Shop',count:2,avg:43}]);
+
+  const sameCartDifferentExtract = ['Live rosin cartridge', 'Live resin cartridge'].map((product_name,i) => ({
+    ...rows[0], product_name, price: 20 + 10*i,
+  }));
+  assert.deepEqual(model.rankPriceCaptures(sameCartDifferentExtract,'Cart','retailer',o => ({key:o.retailer_id,name:o.retailer})),
+    [{name:'Shop',count:2,avg:50}]);
 });

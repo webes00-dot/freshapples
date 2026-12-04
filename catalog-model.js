@@ -45,15 +45,22 @@ function typeOf(o){
  }
  return null;
 }
-const extractPriceCategories = ["Rosin / Resin", "Distillate"];
+const extractPriceCategories = Object.freeze(["Rosin", "Resin", "Distillate"]);
+const extractPatterns={Rosin:/\brosins?\b/,Resin:/\bresins?\b/,Distillate:/\bdistillates?\b/};
+function extractCategoriesIn(label){
+ const text=simplify(label);
+ return extractPriceCategories.filter(category=>extractPatterns[category].test(text));
+}
 function extractTypeOf(offer, form=typeOf(offer)){
  if(form!=="Vape"&&form!=="Concentrates")return null;
+ const declared=extractCategoriesIn(offer.extract_type);
+ if(declared.length===1)return {category:declared[0],inferred:false};
  const label=[offer.extract_type,offer.category,offer.product_form,offer.product_variant,
    offer.raw_scanned_product_name,offer.product_name,productSlug(offer.url)].map(simplify).join(" ");
- if(/\bdistillates?\b/.test(label))return {category:"Distillate",inferred:false};
- if(form==="Concentrates"&&retailerConcentrateCategory.test(simplify(offer.category))&&curedSugar.test(label))
-  return {category:"Rosin / Resin",inferred:false,detail:"Cured Sugar"};
- if(/\b(?:rosins?|resins?)\b/.test(label))return {category:"Rosin / Resin",inferred:false};
+ // Resin or rosin terpenes do not turn a distillate vape into a different extract.
+ const categories=extractCategoriesIn(label.replace(/\b(?:live |cured |hash )?(?:resins?|rosins?) terpenes?\b/g,""));
+ if(categories.length===1)return {category:categories[0],inferred:false};
+ if(categories.length>1||curedSugar.test(label))return null;
  return {category:"Distillate",inferred:true};
 }
 const productFormFilters = Object.freeze([
@@ -92,7 +99,10 @@ function matchesTypeFilter(offer, filter, form=typeOf(offer)){
 }
 function offerTypeLabel(offer, form=typeOf(offer)){
  const extract=extractTypeOf(offer,form);
- if(!extract)return form;
+ if(!extract){
+  const title=[offer.product_name,offer.raw_scanned_product_name,offer.product_variant,offer.extract_type,productSlug(offer.url)].map(simplify).join(" ");
+  return form==="Concentrates"&&curedSugar.test(title)?"Cured Sugar":form;
+ }
  const subtype=extractFormOf(offer,form);
  return [subtype,extract.category+(extract.inferred?" (assumed)":""),extract.detail].filter(Boolean).join(" · ");
 }
@@ -785,14 +795,14 @@ function offerIdentity(o){
 }
 // Minimum qualifying price captures per comparison group.
 const priceComparisonMinimums=Object.freeze({
- brand:Object.freeze({Flower:10,Preroll:10,Concentrates:5,Vape:5,Puck:5,Cart:5,Pen:5,"Rosin / Resin":5,Distillate:5}),
- retailer:Object.freeze({Flower:0,Preroll:0,Concentrates:0,Vape:0,Puck:0,Cart:0,Pen:0,"Rosin / Resin":0,Distillate:0}),
+ brand:Object.freeze({Flower:10,Preroll:10,Concentrates:5,Vape:5,Puck:5,Cart:5,Pen:5,Rosin:5,Resin:5,Distillate:5}),
+ retailer:Object.freeze({Flower:0,Preroll:0,Concentrates:0,Vape:0,Puck:0,Cart:0,Pen:0,Rosin:0,Resin:0,Distillate:0}),
 });
 // Ranking identity excludes price and capture timestamp: use the newest observed
 // price for each distinct store, product identity, form, weight and variant.
 function rankingIdentity(o){
  const store=String(o.retailer_id||o.store_id||"").trim()||simplify(o.retailer);
- return [store,simplify(o.displayStrain),simplify(o.displayBrand),o.displayType,extractFormOf(o,o.displayType),
+ return [store,simplify(o.displayStrain),simplify(o.displayBrand),o.displayType,extractFormOf(o,o.displayType),priceCategoryOf(o,o.displayType),
   String(o.pack.total),o.pack.count||1,o.product_variant||"",offerVariant(o)].join("|");
 }
 function rankPriceCaptures(offers,type,groupType,groupFor){
@@ -1079,5 +1089,5 @@ function groupOffers(input){
  }
  return [...byKey.values()].sort((a,b)=>a.strain.localeCompare(b.strain)||a.brand.localeCompare(b.brand)||a.type.localeCompare(b.type));
 }
-return {typeOf,extractTypeOf,extractFormOf,productFormFilters,matchesTypeFilter,offerTypeLabel,priceCategoryOf,extractPriceCategories,packOf,halfGramFivePack,northparkPrerollPack,hasUnverifiedProductForm,renderedDecimalWeight,filterSize,cleanStrain,canonicalBrand,canonicalListingHeading,menuStrainType,enriched,groupOffers,priceComparisonMinimums,rankPriceCaptures,isTincture};
+return {typeOf,extractTypeOf,extractCategoriesIn,extractFormOf,productFormFilters,matchesTypeFilter,offerTypeLabel,priceCategoryOf,extractPriceCategories,packOf,halfGramFivePack,northparkPrerollPack,hasUnverifiedProductForm,renderedDecimalWeight,filterSize,cleanStrain,canonicalBrand,canonicalListingHeading,menuStrainType,enriched,groupOffers,priceComparisonMinimums,rankPriceCaptures,isTincture};
 });
