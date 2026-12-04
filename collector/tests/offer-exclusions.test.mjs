@@ -37,3 +37,25 @@ test('retire exact misleading historical offers without hiding newer or unrelate
   assert.equal(catalog[0].package_g, 1);
   assert.equal(catalog[0].price, 15);
 });
+
+test('a reviewed package survives on a shared category URL and matches later scans', () => {
+  const snapshot = JSON.parse(readFileSync(new URL('../../data/site-data.json', import.meta.url), 'utf8'));
+  const sourcePage = 'https://lacanna.co/stores/la-canna/products/pre-rolls';
+  const categoryOffers = snapshot.catalog.filter(row => row.url === sourcePage && row.package_g === 1);
+  const blockParty = categoryOffers.find(row => row.id === 'lacanna-4295753640');
+  const first = categoryOffers[0];
+  assert.notEqual(first.id, blockParty.id);
+  const freshObservation = {
+    ...blockParty, id: 'new-scan-of-category-offer', store_id: blockParty.retailer_id,
+    source_id: blockParty.source_product_id, source_product_id: undefined,
+  };
+  const {catalog} = mergeCatalog({...snapshot, catalog: categoryOffers}, {
+    retailers: [], brands: [], strains: [], offers: [{
+      public_json: JSON.stringify(freshObservation),
+      source_url: sourcePage, price_cents: 1500, observed_at: '2026-12-04T17:00:00Z',
+    }],
+  });
+  assert.deepEqual(catalog.map(row => row.id), [first.id, blockParty.id]);
+  assert.deepEqual([catalog[1].category, catalog[1].package_g, catalog[1].price], ['Preroll', 1, 15]);
+  assert.equal(catalog[1].checked_at, '2026-12-04T17:00:00Z');
+});
