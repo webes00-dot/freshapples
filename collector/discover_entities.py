@@ -100,7 +100,7 @@ class D1:
             "Authorization": "Bearer " + self.token, "Content-Type": "application/json",
             "User-Agent": "MNtrees-Scanner/1.0",
         })
-        if all(command["operation"] == "publish_observed_brand" for command in commands):
+        if all(command["operation"].startswith("publish_observed_") for command in commands):
             # A scan and the Worker deploy may start together on the same push.
             return request_json(request, attempts=18, retry_statuses=(403, 404, 405, 429, 502, 503))
         return request_json(request, attempts=8)
@@ -161,7 +161,7 @@ def storefront(lead, menu):
         return None
     name, address, city, zip_code = (str(contact.get(field) or "").strip()
                                       for field in ("name", "address", "city", "zip"))
-    if not name or not address or not city or not re.fullmatch(r"\d{5}(?:-\d{4})?", zip_code):
+    if not acceptable(name) or not address or not city or not re.fullmatch(r"\d{5}(?:-\d{4})?", zip_code):
         return None
     website = contact.get("website")
     return {"name": name, "license": licenses.pop(),
@@ -263,6 +263,7 @@ class Names:
         self.compact = defaultdict(set)
         for row in rows:
             self.add(row["canonical_name"], row["canonical_name"])
+            self.add(row.get("scanner_original_name"), row["canonical_name"])
             for alias in alias_parts(row["aliases"]):
                 self.add(alias, row["canonical_name"])
         for row in redirects:
@@ -345,7 +346,7 @@ def acceptable(label):
             and not PLACEHOLDER.fullmatch(label) and not any(char in label for char in "<>\r\n\t"))
 
 
-def discover_products(offers, indexes):
+def discover_products(offers, indexes, *, publish_observed_brands=False):
     commands = []
     events = []
     evidence_by_name = defaultdict(dict)
@@ -354,8 +355,6 @@ def discover_products(offers, indexes):
             continue
         category = key(offer.get("category"))
         observed_brand = offer.get("observed_brand")
-        if category not in STRAIN_CATEGORIES | {"", "vape", "vapes"}:
-            continue
         brand = canonical_brand(observed_brand) if acceptable(observed_brand) else ""
         title = offer.get("observed_product_name")
         explicit_strain = offer.get("observed_strain")
@@ -365,7 +364,7 @@ def discover_products(offers, indexes):
         reviewed = product and REVIEWED_MENU_IDENTITIES.get(f"{url.hostname}/{product[1]}")
         if reviewed:
             brand, strain = reviewed["brand"], reviewed["strain"]
-        elif isinstance(explicit_strain, str) and explicit_strain:
+        elif category in STRAIN_CATEGORIES | {"", "vape", "vapes"} and isinstance(explicit_strain, str) and explicit_strain:
             strain = strain_name(explicit_strain, observed_brand, category)
         elif brand and isinstance(title, str) and category in STRAIN_CATEGORIES:
             strain = strain_name(title, observed_brand, category)
@@ -391,6 +390,13 @@ def discover_products(offers, indexes):
             if (shortened != key(label) and index.check(shortened) != "new"
                     or re.search(r"\s+(?:x|by)\s+|[/+]", label, re.I)):
                 match = "ambiguous"
+        if (entity == "brand" and publish_observed_brands
+                and acceptable(evidence["observed_brand"])
+                and key(canonical_brand(evidence["observed_brand"])) == key(label)):
+            commands.append(statement(
+                "publish_observed_brand", label,
+                json.dumps({"source": "scanner", "name": label, **evidence}),
+            ))
         if match == "ambiguous":
             events.append((entity, label, "scanner_identity_uncertain", evidence))
             continue
@@ -432,14 +438,19 @@ def main():
     parser.add_argument("phase", choices=("retailers", "products"))
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--publish-brands", action="store_true",
-                        help="Create only verified brand records after publishing listings")
+                        help="Create reviewable brand cards after publishing listings")
+    parser.add_argument("--publish-retailers", action="store_true",
+                        help="Create verified retailer cards before scanning menus")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--targets", type=Path)
     options = parser.parse_args()
     if options.publish_brands and (options.phase != "products" or not options.dry_run):
         parser.error("--publish-brands requires products --dry-run")
+    if options.publish_retailers and (options.phase != "retailers" or not options.dry_run):
+        parser.error("--publish-retailers requires retailers --dry-run")
     db = D1()
     published_brands = []
+    published_retailers = []
     if options.phase == "retailers":
         current = db.query("retailers")
         try:
@@ -449,9 +460,14 @@ def main():
             pages = []
         commands, events = discover_retailers(current, pages)
         result = save(db, commands, events, dry_run=options.dry_run)
+        if options.publish_retailers:
+            publications = [statement("publish_observed_retailer", item["params"][2], item["params"][1], *item["params"][3:-1])
+                            for item in commands if item["operation"] == "add_retailer"]
+            for start in range(0, len(publications), 20):
+                for published_rows in db.batch(publications[start:start + 20]):
+                    published_retailers.extend(row["display_name"] for row in published_rows)
+            print(f"New retailer records created: {len(published_retailers)}")
         if options.targets:
-            # Writing the generated target file is local workflow output, not a D1
-            # mutation. Keep this available in dry-run mode so scanning can proceed.
             current = db.query("retailers")
             targets = target_rows(current, rows("menu_targets.csv"))
             options.targets.write_text(json.dumps(targets), encoding="utf-8")
@@ -472,17 +488,17 @@ def main():
                                   [row for row in redirects if row["entity_type"] == entity])
                    for entity, table in (("brand", "brands"), ("strain", "strains"))}
         offers = json.loads((ROOT / "data" / "candidate_products.json").read_text(encoding="utf-8"))
-        commands, events = discover_products(offers, indexes)
+        commands, events = discover_products(offers, indexes, publish_observed_brands=options.publish_brands)
         result = save(db, commands, events, dry_run=options.dry_run)
         if options.publish_brands:
-            publications = [statement("publish_observed_brand", *item["params"])
-                            for item in commands if item["operation"] == "add_brand"]
+            publications = [item for item in commands if item["operation"] == "publish_observed_brand"]
             for start in range(0, len(publications), 20):
                 for published_rows in db.batch(publications[start:start + 20]):
                     published_brands.extend(row["canonical_name"] for row in published_rows)
             print(f"New brand records created: {len(published_brands)}")
     report = {"checked_at": datetime.now(timezone.utc).isoformat(), "dry_run": options.dry_run,
-              "phase": options.phase, "events": result, "published_brands": published_brands}
+              "phase": options.phase, "events": result, "published_brands": published_brands,
+              "published_retailers": published_retailers}
     options.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"{options.phase}: {len(result)} discovery events")
     if summary := os.getenv("GITHUB_STEP_SUMMARY"):

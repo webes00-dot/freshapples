@@ -31,14 +31,15 @@ function tagsFor(brand) {
 
 function renderDirectory() {
  const query = search.value.trim().toLowerCase();
- const items = brands.filter(brand => [brand.name, ...(brand.aliases || [])].some(name => catalogBrandKeys.has(brandKey(name))) && brand.name.toLowerCase().includes(query));
+ const items = brands.filter(brand => [brand.name, ...(brand.aliases || [])].some(name => norm(name).includes(query)));
  grid.innerHTML = items.map(brand =>
   '<article class="brand-card">' + (brand.logo_url && /^https:\/\//i.test(brand.logo_url) ? '<img class="brand-watermark" src="' + esc(brand.logo_url) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true">' : '') + '<div class="brand-card-content"><h2>' + esc(brand.name) + '</h2>' + tagsFor(brand) +
   '<p>' + esc(brand.summary || 'Company description pending verification.') + '</p>' + '<div class="links">' +
   (brand.url ? '<a href="' + esc(brand.url) + '" target="_blank" rel="noopener noreferrer">Official website ↗</a>' : '') +
   (brand.strain_library_url ? '<a href="' + esc(brand.strain_library_url) + '" target="_blank" rel="noopener noreferrer">Strain Library ↗</a>' : '') +
   (!brand.url && brand.about_url && /^https:\/\//i.test(brand.about_url) ? '<a href="' + esc(brand.about_url) + '" target="_blank" rel="noopener noreferrer">Listing source ↗</a>' : '') +
-  '<a href="./?brand=' + encodeURIComponent(brand.name) + '">View products</a></div></div></article>'
+  ([brand.name, ...(brand.aliases || [])].some(name => catalogBrandKeys.has(brandKey(name)))
+   ? '<a href="./?brand=' + encodeURIComponent(brand.name) + '">View products</a>' : '') + '</div></div></article>'
  ).join('');
  status.textContent = items.length + ' brands' + (query ? ' matching search' : '') + '.';
 }
