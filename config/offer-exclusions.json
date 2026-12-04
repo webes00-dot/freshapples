@@ -1,0 +1,26 @@
+[
+  {
+    "retailerId": "MICRO-L24-000290-04-AUR",
+    "offerId": "thc-mn-41eed217d91ae68f3b",
+    "sourceProductId": "b48f101c-e8e6-4db6-b63f-1271fc96659c",
+    "reason": "DNA Dispensary RCWM Apple Fritter was a preroll and is no longer listed, per RCWM."
+  },
+  {
+    "retailerId": "MICRO-L24-000290-04-AUR",
+    "offerId": "thc-mn-e12da90562bf300059",
+    "sourceProductId": "f68296a7-c0ce-471b-bffc-adfba8967338",
+    "reason": "DNA Dispensary RCWM Blue Dream was a preroll and is no longer listed, per RCWM."
+  },
+  {
+    "retailerId": "MICRO-L24-000290-04-AUR",
+    "offerId": "thc-mn-96ac1d8056c10652ab",
+    "sourceProductId": "1d35f4fb-6476-463d-b366-66c8946a733c",
+    "reason": "Historical RCWM Blue Dream preroll at DNA Dispensary is no longer listed, per RCWM."
+  },
+  {
+    "retailerId": "DIS-L24-000062-01-AUR",
+    "offerId": "thc-mn-61283b2fbdd3edc53d",
+    "sourceProductId": "28df15a7-7458-4706-b83a-98b4f9f9d858",
+    "reason": "Historical flower record duplicates the 1 g Block Party preroll on La Canna's own menu (product 4295753640)."
+  }
+]
