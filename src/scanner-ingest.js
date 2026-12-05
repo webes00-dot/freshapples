@@ -1,4 +1,5 @@
 import { retailerClosure } from './retailer-closures.js';
+import { offerQuality } from './offer-quality.js';
 
 const KNOWN_RETAILER = `EXISTS (
     SELECT 1 FROM retailers r
@@ -27,7 +28,8 @@ ON CONFLICT(offer_key) DO UPDATE SET
             'checked_at', excluded.observed_at,
             'price_cents', excluded.price_cents,
             'source_method', json_extract(excluded.public_json, '$.source_method'),
-            'price_selection', json_extract(excluded.public_json, '$.price_selection')))
+            'price_selection', json_extract(excluded.public_json, '$.price_selection'),
+            'raw_source', json_extract(excluded.public_json, '$.raw_source')))
         ELSE json_patch(excluded.public_json,
             json_object('first_seen_at', json_extract(scanner_offers.public_json, '$.first_seen_at')))
     END
@@ -48,7 +50,7 @@ const HISTORY = `
 INSERT INTO price_observations
     (product_key, retailer_key, observed_at, price_cents, source_url, raw_json)
 SELECT o.offer_key, o.retailer_key, o.observed_at, o.price_cents, o.source_url,
-       json_object('source', 'scanner', 'workflow_run_id', ?2)
+       json_object('source', 'scanner', 'workflow_run_id', ?2, 'offer', json(j.value))
 FROM json_each(?1) j
 JOIN scanner_offers o ON o.offer_key = 'scanner:' || json_extract(j.value, '$.id')
     AND o.observed_at = json_extract(j.value, '$.checked_at')
@@ -59,6 +61,32 @@ WHERE ${KNOWN_RETAILER} AND NOT EXISTS (
 )
 `;
 
+
+// Keep rejected observations in the existing review queue, keyed so retries
+// do not create duplicate review items. Raw evidence stays out of public JSON.
+const QUARANTINE = `
+WITH flagged AS (
+  SELECT 'scanner:' || json_extract(value, '$.offer.id') || ':' ||
+         json_extract(value, '$.offer.checked_at') AS entity_key, value AS payload
+  FROM json_each(?)
+)
+INSERT INTO review_queue (entity_type, entity_key, reason, payload_json)
+SELECT 'offer_quality', entity_key, json_extract(payload, '$.reasons[0]'),
+       json_set(payload, '$.workflow_run_id', ?)
+FROM flagged f WHERE NOT EXISTS (
+  SELECT 1 FROM review_queue q WHERE q.entity_type = 'offer_quality' AND q.entity_key = f.entity_key
+)
+`;
+
+export function assessScannerRows(rows) {
+  const accepted = [], held = [];
+  for (const offer of rows) {
+    const {grams, reasons} = offerQuality(offer);
+    if (reasons.length) held.push({offer, reasons});
+    else accepted.push({...offer, package_g: grams});
+  }
+  return {accepted, held};
+}
 
 const ISSUER = 'https://token.actions.githubusercontent.com';
 const AUDIENCE = 'https://mntrees.co/api/internal/scanner-offers';
@@ -146,16 +174,19 @@ export async function ingestScannerOffers(request, db) {
     return new Response('Invalid scan batch', {status: 400});
   }
   const active = rows.filter(row => !retailerClosure(row));
-  const batch = JSON.stringify(active);
+  const {accepted, held} = assessScannerRows(active);
+  const batch = JSON.stringify(accepted);
   const [offers, observations, unmapped, additions] = await db.batch([
     db.prepare(UPSERT).bind(batch),
     db.prepare(HISTORY).bind(batch, runId),
     db.prepare(UNMAPPED).bind(batch),
     db.prepare(ADDITIONS).bind(batch),
+    db.prepare(QUARANTINE).bind(JSON.stringify(held), runId),
   ]);
   return Response.json({
     listings_written: offers.meta.changes,
     listings_added: additions.results[0].count,
+    quarantined_listings: held.length,
     closed_listings_skipped: rows.length - active.length,
     price_observations: observations.meta.changes,
     unmapped_listings: unmapped.results[0].count,

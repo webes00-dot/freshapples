@@ -136,6 +136,9 @@ def extract_product(product, retailer, page_url, checked_at, store_id=''):
             "observed_strain": strain_fields.pop() if len(strain_fields) == 1 else "",
             "package_g": None, "price": round(price, 2), "url": url,
             "source_id": source_id, "checked_at": checked_at,
+            "raw_source": {"title": name, "description": str(product.get("description") or "")[:700],
+                           "weight_label": product.get("weight") if isinstance(product.get("weight"), str) else None,
+                           "price_text": str(offer.get("price", "")), "variant_id": source_id},
             "weight_status": "unverified", "stock_status": "not_verified", "source_method": "jsonld"}
 
 def apply_corrections(products):

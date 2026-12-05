@@ -10,6 +10,9 @@ from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "collector"))
+from package_weights import plausible_price
+
 STAGED = Path("collector/data/thcminnesota-history-backfill/staged_observations.json")
 REPORT = Path("collector/data/thcminnesota-history-backfill/validation.json")
 CATEGORIES = {"Flower", "Pre-Rolls", "Concentrates"}
@@ -43,7 +46,8 @@ def validate(staged):
         try:
             date.fromisoformat(day)
             valid_numeric = (0 < float(grams) <= 112 and 0 < float(price) <= 20000
-                             and abs(float(price)/float(grams) - float(ppg)) <= 0.001)
+                             and abs(float(price)/float(grams) - float(ppg)) <= 0.001
+                             and plausible_price(cat,float(grams),float(price)))
         except (ValueError, TypeError, ZeroDivisionError):
             valid_numeric = False
         if not valid_numeric:

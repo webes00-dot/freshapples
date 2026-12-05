@@ -11,8 +11,9 @@ import math
 import re
 from urllib.parse import urljoin, urlsplit
 
+from package_weights import priced_weight
+
 PRICE=re.compile(r"\$\s*(\d+(?:\.\d{1,2})?)")
-WEIGHT=re.compile(r"/\s*(\d+(?:\.\d+)?|\.\d+)\s*g\b", re.I)
 PRODUCT_PATH=re.compile(r"/(?:rec|med)/(?:view/pdp/p|[^/]+/pdp/[^/]+)/v/[^/?#]+",re.I)
 LABEL=re.compile(r"\b(Flower|Preroll|Pre-Roll|Vapes/Carts|Vapes|Concentrates|Edibles)\b(?=\s*(?:Indica(?:-dom)?|Sativa(?:-dom)?|Hybrid|50/50|THC\s*:|CBD\s*:|$))",re.I)
 CATEGORY={"flower":"Flower","preroll":"Preroll","pre-roll":"Preroll","infused-preroll":"Infused Preroll","vapes":"Vape","vapes-carts":"Vape","vapes/carts":"Vape"}
@@ -134,7 +135,8 @@ def extract_cards(html,base_url):
             title=text
         if not category:
             continue
-        prices=[float(p) for p in PRICE.findall(text)]
+        price_matches=list(PRICE.finditer(text))
+        prices=[float(match.group(1)) for match in price_matches]
         if not prices or len(prices)>2:
             continue
         if len(prices)==2:
@@ -151,7 +153,7 @@ def extract_cards(html,base_url):
         title=title.replace(" Add to Bag","").strip()
         if len(title)<8 or len(title)>260:
             continue
-        weight=WEIGHT.search(text)
+        weight, weight_label=priced_weight(text[price_matches[-1].end():])
         key=(parts.path,amount)
         if key in seen:
             continue
@@ -163,7 +165,11 @@ def extract_cards(html,base_url):
             "url":url,"product_name":title,"strain":strain,"brand":observed_brand or maker,
             "observed_brand": observed_brand,
             "observed_product_name": structured.get("product_name"),
-            "category":category,"package_g":float(weight.group(1)) if weight else None,
+            "category":category,"package_g":weight,
+            "raw_source":{"title":structured.get("product_name") or title,
+                          "weight_label":weight_label,"price_text":price_matches[-1].group(),
+                          "card_text":text[:700],"variant_id":parts.path.rstrip("/").rsplit("/",1)[-1],
+                          "description":str(structured.get("description") or "")[:700]},
             "price":amount,"source_method":"flowhub_html_card_review_only",
             "stock_status":"not_verified","weight_status":"advertised_card" if weight else "unverified"
         })

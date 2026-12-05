@@ -6,7 +6,7 @@ pagination and every accepted weight/date can be verified independently.
 """
 import json
 import os
-import re
+import sys
 import urllib.parse
 import urllib.error
 import urllib.request
@@ -19,27 +19,24 @@ OUT = Path("collector/data/thcminnesota-history-backfill")
 CATEGORY_NAMES = {"flower": "Flower", "pre-rolls": "Pre-Rolls", "concentrates": "Concentrates"}
 MAX_PAGES = 20
 PAGE_SIZE = 100
-WEIGHT = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(g|gram|grams|oz|ounce|ounces)\s*$", re.I)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "collector"))
+from package_weights import label_grams, plausible_price
 
 def package_grams(product, row):
     """Only structured product weights count; never guess from a product title."""
     grams = product.get("weight_grams")
     if grams is None:
         grams = row.get("weight_grams")
+    label = label_grams(product.get("weight_label") or row.get("weight_label"))
     if grams is not None:
         try:
             amount = float(grams)
-            return amount if 0 < amount <= 112 else None
+            agrees = label is None or abs(amount-label) <= max(0.025, 0.025*label)
+            return amount if agrees and 0 < amount <= 112 else None
         except (TypeError, ValueError):
             return None
-    label = product.get("weight_label") or row.get("weight_label")
-    match = WEIGHT.fullmatch(str(label or ""))
-    if not match:
-        return None
-    amount = float(match.group(1))
-    if match.group(2).lower() in ("oz", "ounce", "ounces"):
-        amount *= 28.349523125
-    return amount if 0 < amount <= 112 else None
+    return label
+
 
 def fetch(token, params):
     url = BASE + "?" + urllib.parse.urlencode(params)
@@ -136,6 +133,9 @@ def stage(token, today=None):
                     continue
                 if not (0 < price <= 20000):
                     counters["invalid_price"] += 1
+                    continue
+                if not plausible_price(expected, grams, price):
+                    counters["implausible_price_per_gram"] += 1
                     continue
                 # Dedupe repeated API pages without incorrectly collapsing distinct SKUs.
                 identity = (str(row.get("id") or ""), str(product.get("id") or ""),

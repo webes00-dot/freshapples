@@ -8,6 +8,7 @@ from statistics import median
 from zoneinfo import ZoneInfo
 
 from publish_observed import key_of, money, weight
+from package_weights import plausible_price
 
 ROOT = Path(__file__).resolve().parents[1]
 HISTORY = ROOT / 'data/market-price-history.json'
@@ -68,7 +69,7 @@ def archive(history, scan, candidates, catalog):
         key = key_of(source)
         price = money(offer.get('price'))
         grams = weight(offer.get('package_g'))
-        if price is None or grams is None or key in conflicting or current.get(key) != (price, grams):
+        if price is None or grams is None or not plausible_price(category, grams, price) or key in conflicting or current.get(key) != (price, grams):
             continue
         prices[category].append(price / grams)
         stores[category].add(key[0])

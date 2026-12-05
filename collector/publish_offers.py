@@ -18,7 +18,7 @@ ENDPOINT = "https://mntrees.co/api/internal/scanner-offers"
 FIELDS = (
     "id", "retailer", "store_id", "product_name", "strain", "brand", "category",
     "package_g", "url", "source_id", "source_method", "weight_status",
-    "price_selection", "checked_at", "observed_brand",
+    "price_selection", "checked_at", "observed_brand", "raw_source",
 )
 
 def publishable_rows(scan, offers):
@@ -36,6 +36,13 @@ def publishable_rows(scan, offers):
             continue
         row = {key: offer.get(key) for key in FIELDS}
         row["price_cents"] = round(price * 100)
+        if not row["raw_source"]:
+            row["raw_source"] = {
+                "title": offer.get("observed_product_name") or offer["product_name"],
+                "weight_label": offer.get("weight_source"),
+                "observed_package_g": offer.get("package_g"),
+                "observed_price": price,
+            }
         rows.setdefault(row["id"], row)
     return list(rows.values())
 
@@ -108,7 +115,7 @@ def main():
     )
     request_json(readiness, attempts=18, retry_statuses=(400, 404, 405, 429, 502, 503))
     rows = verified_rows(rows, headers)
-    updated = added = recorded = unmapped = 0
+    updated = added = recorded = unmapped = quarantined = 0
     for start in range(0, len(rows), 100):
         request = urllib.request.Request(
             ENDPOINT, data=json.dumps(rows[start:start + 100]).encode(),
@@ -119,12 +126,13 @@ def main():
         added += result["listings_added"]
         recorded += result["price_observations"]
         unmapped += result["unmapped_listings"]
+        quarantined += result.get("quarantined_listings", 0)
     print(json.dumps({
         "retailers_scanned": scan["targets_checked"],
         "retailers_with_offers": len({row["store_id"] for row in rows}),
         "priced_listings": len(rows), "listings_written": updated,
         "listings_added": added, "price_observations": recorded,
-        "unmapped_listings": unmapped,
+        "unmapped_listings": unmapped, "quarantined_listings": quarantined,
     }))
     if rows and unmapped == len(rows):
         raise RuntimeError("No scanned listings matched a retailer in the catalog database.")
