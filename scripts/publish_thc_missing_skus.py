@@ -9,9 +9,13 @@ import csv
 import hashlib
 import json
 import re
+import sys
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "collector"))
+from package_weights import plausible_price
+from review_thc_products import explicit_grams
 SOURCE=ROOT/"collector/data/thc-store-reconciled/new_skus_to_verify.csv"
 OUT=ROOT/"data/thc_owner_added_offers.json"
 STORES=ROOT/"data/retailer_locations.json"
@@ -25,6 +29,7 @@ def main():
     stores={str(s["id"]):s for s in json.loads(STORES.read_text())}
     seen=set()
     output=[]
+    held=[]
     for row in rows:
         if row.get("reconciled_status")!="new_sku_at_verified_location_pending_menu_price":
             raise ValueError("Invalid promotion status in input")
@@ -46,6 +51,10 @@ def main():
         price=round(float(row.get("observed_price") or 0),2)
         if not (0<grams<=56 and 0<price<=500):
             raise ValueError("Invalid grams or source price")
+        source_grams,_=explicit_grams(row.get("source_weight_label"))
+        if source_grams != grams or not plausible_price(kind,grams,price):
+            held.append({"reason":"source_weight_mismatch_or_implausible_price_per_gram","raw_source":row})
+            continue
         def key(s):
             return re.sub(r"[^a-z0-9]","",str(s).casefold())
         signature=(store_id,key(brand),key(strain),kind,grams)
@@ -90,6 +99,7 @@ def main():
             "record_status":"owner_authorized_observed_offer",
             "reviewed_identity":True,
         })
+    (SOURCE.parent / "offer_quality_hold.json").write_text(json.dumps(held,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
     OUT.write_text(json.dumps(output,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
     print("Prepared",len(output),"owner-authorized missing SKUs across",
           len({x["retailer_id"] for x in output}),"retailers")

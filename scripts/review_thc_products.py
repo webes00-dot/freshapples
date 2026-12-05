@@ -1,8 +1,10 @@
-import csv, json, os, re, time, urllib.error, urllib.parse, urllib.request
+import csv, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "collector"))
+from package_weights import label_grams, plausible_price
 OUT=ROOT/"collector/data"/os.environ.get("THC_REVIEW_OUTPUT_DIR","thcminnesota-product-review")
 CATEGORIES={"flower":"Flower","pre-rolls":"Pre-Rolls","concentrates":"Concentrates"}
 
@@ -31,16 +33,12 @@ def read(token,path,**params):
 
 def explicit_grams(label):
     """Single explicit package quantity; never infer a multipack total."""
-    label=str(label or "")
-    total=re.search(r"(\d+(?:\.\d+)?|\.\d+)\s*(?:grams?|g)\s*(?:total|per package)\b",label,re.I)
-    if total: return float(total.group(1)), "explicit_total"
-    if re.search(r"\b\d+\s*(?:x|pk|pack)\s*\d",label,re.I):
-        return None, "ambiguous_multipack"
-    pieces=re.findall(r"(?<![\w.])(\d+(?:\.\d+)?|\.\d+)\s*(?:grams?|g)\b",label,re.I)
-    sizes={float(x) for x in pieces if 0<float(x)<=56}
-    if len(sizes)==1 and not re.search(r"\b\d+\s*(?:pk|pack|ct)\b",label,re.I):
-        return sizes.pop(), "single_explicit_grams"
-    return None, ("ambiguous" if sizes else "not_stated")
+    label=str(label or "").strip()
+    total=re.fullmatch(r"(.+?)\s*(?:total|per package)\s*",label,re.I)
+    if total and (grams := label_grams(total.group(1))):
+        return grams, "explicit_total"
+    grams=label_grams(label)
+    return (grams, "single_explicit_grams") if grams is not None else (None, "not_stated_or_ambiguous")
 
 
 def fetch_products_by_id(token):
@@ -111,12 +109,13 @@ def main():
                 weight_label=product_record.get("weight_label") or ""
                 weight_g, weight_evidence=explicit_grams(weight_label)
                 strain=obvious_strain(name,brand)
-                obvious=bool(weight_g and brand and strain)
+                obvious=bool(weight_g and brand and strain and plausible_price(category_name,weight_g,price))
+                implausible=bool(weight_g and not plausible_price(category_name,weight_g,price))
                 candidates.append({"category":slug,"brand":brand,"raw_title":name,
                     "strain_match_candidate":strain,
                     "triage":"obvious_three_fields_review" if obvious else "defer_not_obvious",
                     "triage_reason":("clear_size_brand_exact_strain" if obvious else
-                        "missing_size" if not weight_g else "strain_not_unambiguous"),
+                        "missing_size" if not weight_g else "implausible_price_per_gram" if implausible else "strain_not_unambiguous"),
                     "source_weight_label":weight_label,
                     "size_g_from_product_label":weight_g if weight_g else "",
                     "size_evidence":weight_evidence,

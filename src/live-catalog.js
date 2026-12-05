@@ -4,6 +4,7 @@ import reviewedMenuIdentities from '../collector/config/reviewed_menu_identities
 import { menuIdentityResolver } from './menu-title.js';
 import { retailerClosure, withRetailerClosure } from './retailer-closures.js';
 import { isExcludedOffer } from './offer-exclusions.js';
+import { observedCategory, offerQuality } from './offer-quality.js';
 import cultivarSourceRules from '../config/cultivar-source-rules.json' with { type: 'json' };
 import reviewedCategoryOffers from '../config/reviewed-category-offers.json' with { type: 'json' };
 
@@ -115,16 +116,6 @@ function listingKey(offer) {
     key.push(normalize(offer.master_strain || offer.strain), normalize(offer.brand), normalize(offer.category));
   }
   return key.join('|');
-}
-
-function categoryOf(offer) {
-  if (offer.category) return offer.category;
-  const title = normalize(offer.product_name);
-  if (/\b(gumm(?:y|ies)|edibles?|beverages?|chocolates?|tinctures?|topicals?)\b/.test(title)) return 'Other';
-  if (/\b(pre ?rolls?|joints?|blunts?)\b/.test(title)) return 'Preroll';
-  if (/\b(vapes?|cartridges?|carts?|disposables?)\b/.test(title)) return 'Vape';
-  if (/\b(rosin|resin|concentrates?|hash|wax|shatter|badder)\b/.test(title)) return 'Concentrates';
-  return /\b(flower|buds?)\b/.test(title) ? 'Flower' : '';
 }
 
 export function mergeCatalog(snapshot, {retailers, brands, strains, offers, retiredLinks = []}) {
@@ -321,9 +312,14 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
 
   const catalog = [];
   const productKeys = new Map();
+  function validated(offer, rawSource) {
+    const {grams, reasons} = offerQuality({...offer, raw_source: rawSource});
+    return reasons.length ? null : grams === null ? offer : {...offer, package_g: grams};
+  }
   for (const entry of snapshot.catalog) {
     if (isExcludedOffer(entry) || retired.has(catalogLinkKey(entry.url)) || retailerClosure(entry) || catalogModel.isTincture(entry)) continue;
-    const offer = enrich(entry);
+    const offer = validated(enrich(entry), entry.raw_source);
+    if (!offer) continue;
     const key = listingKey(offer);
     const index = key && productKeys.get(key);
     if (Number.isInteger(index) && productPage(offer)) {
@@ -338,15 +334,16 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
     const offer = JSON.parse(row.public_json);
     if (isExcludedOffer(offer) || retired.has(catalogLinkKey(row.source_url)) ||
         retailerClosure({...offer, url: row.source_url}) || catalogModel.isTincture(offer)) continue;
-    const product = enrich({
+    const product = validated(enrich({
       id: offer.id, retailer_id: offer.store_id, retailer: offer.retailer,
       strain: offer.strain || offer.product_name, brand: offer.brand || '',
-      product_name: offer.product_name, category: categoryOf(offer), package_g: offer.package_g,
+      product_name: offer.product_name, category: observedCategory(offer), package_g: offer.package_g,
       observed_brand: offer.observed_brand,
       url: row.source_url, source_id: offer.source_id, availability_status: 'listed',
       ...reviewedListingFields(offer),
       ...scannerObservation(row, offer),
-    });
+    }), offer.raw_source);
+    if (!product) continue;
     const key = listingKey(product);
     const index = productKeys.get(key);
     if (Number.isInteger(index)) {

@@ -1,0 +1,5 @@
+{
+  "maxPackageGrams": 112,
+  "maxPricePerGram": {"flower": 50, "preroll": 85, "concentrate": 180, "vape": 180},
+  "nominalOunces": {"0.125": 3.5, "0.25": 7, "0.5": 14, "1": 28, "2": 56, "4": 112}
+}
