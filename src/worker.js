@@ -2,6 +2,7 @@ import { ingestScannerOffers, scannerRun } from './scanner-ingest.js';
 import { publishScanStatus, publishedScanStatus } from './scan-status.js';
 import { scannerEntities } from './scanner-entities.js';
 import { liveCatalog } from './live-catalog.js';
+import { loadPublicationRules, publicationAsset, publicationState } from './catalog-publication.js';
 import { retireScannerLinks } from './scanner-retired-links.js';
 import { onRequestPost, onRequestGet } from '../functions/api/feedback.js';
 import { onRequestGet as reviewsGet, onRequestPost as reviewsPost } from '../functions/api/reviews.js';
@@ -14,17 +15,19 @@ import { onRequestGet as moderationGet, onRequestPost as moderationPost } from '
 // Include a revision so a newly retired link cannot survive in edge caches.
 async function cachedLiveCatalog(request, env, ctx) {
   const url = new URL(request.url);
-  let revision;
+  let revision, publicationRevision;
   try {
-    const row = await env.CATALOG_DB.prepare(
-      'SELECT coalesce(max(rowid), 0) AS revision FROM scanner_retired_links'
-    ).first();
-    revision = row.revision;
+    const [links, publication] = await env.CATALOG_DB.batch([
+      env.CATALOG_DB.prepare('SELECT coalesce(max(rowid), 0) AS revision FROM scanner_retired_links'),
+      env.CATALOG_DB.prepare(publicationState),
+    ]);
+    revision = links.results[0].revision;
+    publicationRevision = publication.results[0].revision;
   } catch (error) {
     console.error('Link retirement state unavailable', error);
     return new Response('Catalog temporarily unavailable', {status: 503});
   }
-  const cacheKey = new Request(url.origin + url.pathname + '?edge-catalog-v14&links=' + revision);
+  const cacheKey = new Request(url.origin + url.pathname + '?edge-catalog-v15&links=' + revision + '&publication=' + publicationRevision);
   const cache = caches.default;
   try {
     const cached = await cache.match(cacheKey);
@@ -38,7 +41,7 @@ async function cachedLiveCatalog(request, env, ctx) {
     console.warn('Catalog edge cache read failed', error);
   }
 
-  const response = await liveCatalog(request, env);
+  const response = await liveCatalog(request, env, {revision: publicationRevision});
   // Cache only assemblies that include the current retirement records.
   if (response.ok && response.headers.get('X-MNtrees-Catalog-Source') === 'd1') {
     const headers = new Headers(response.headers);
@@ -56,9 +59,21 @@ async function cachedLiveCatalog(request, env, ctx) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (env.CATALOG_DB?.withSession && (url.pathname.startsWith('/data/') ||
+      url.pathname === '/api/catalog-test' || url.pathname === '/api/reviews' || url.pathname === '/scan-status.json')) {
+      env = {...env, CATALOG_DB: env.CATALOG_DB.withSession('first-primary')};
+    }
     if (url.pathname === '/scan-status.json' && request.method === 'GET' && env.CATALOG_DB) {
       const status = await publishedScanStatus(env.CATALOG_DB);
-      if (status) return status;
+      if (status) {
+        try {
+          if (!(await env.CATALOG_DB.prepare(publicationState).first()).has_hidden) return status;
+          const {completed_at} = await status.json();
+          return Response.json({completed_at}, {headers: {'Cache-Control': 'no-store'}});
+        } catch {
+          return new Response('Scan status temporarily unavailable', {status: 503});
+        }
+      }
     }
     if (url.pathname === '/api/internal/scanner-offers') {
       const statusAction = request.headers.get('X-MNtrees-Scan-Status');
@@ -66,7 +81,7 @@ export default {
         if (request.method !== 'POST') return new Response('Method not allowed', {status: 405});
         if (!await scannerRun(request)) return new Response('Unauthorized scanner workflow', {status: 401});
         const catalogUrl = new URL('/data/catalog.json', url);
-        const response = await liveCatalog(new Request(catalogUrl), env);
+        const response = await liveCatalog(new Request(catalogUrl), env, {includeUnpublished: true});
         if (!response.ok) return response;
         const listings = await response.json();
         return Response.json(listings.map(({url}) => ({url})), {headers: {'Cache-Control': 'no-store'}});
@@ -86,7 +101,19 @@ export default {
       return new Response('Method not allowed', {status: 405, headers: {'allow':'GET, POST'}});
     }
     if (url.pathname === '/api/reviews') {
-      if (request.method === 'GET') return reviewsGet({request, env});
+      if (request.method === 'GET') {
+        try {
+          if (env.CATALOG_DB && (await env.CATALOG_DB.prepare(publicationState).first()).has_hidden) {
+            const rules = await loadPublicationRules(env, request);
+            if (rules.brandHidden(url.searchParams.get('brand')) || rules.strainHidden(url.searchParams.get('strain'))) {
+              return Response.json({reviews: []}, {headers: {'Cache-Control': 'no-store'}});
+            }
+          }
+          return reviewsGet({request, env});
+        } catch {
+          return new Response('Reviews temporarily unavailable', {status: 503});
+        }
+      }
       if (request.method === 'POST') return reviewsPost({request, env});
       return new Response('Method not allowed', {status: 405});
     }
@@ -99,15 +126,34 @@ export default {
     if (url.pathname === '/api/catalog-test' && request.method === 'GET') {
       if (!env.CATALOG_DB) return new Response('Catalog database not configured', {status: 503});
       const result = await env.CATALOG_DB.prepare(
-        "SELECT p.source_key AS id, r.display_name AS retailer, COALESCE(s.canonical_name, json_extract(p.raw_json, '$[10]')) AS strain, COALESCE(b.canonical_name, json_extract(p.raw_json, '$[11]')) AS brand, json_extract(p.raw_json, '$[5]') AS category, CAST(json_extract(p.raw_json, '$[6]') AS REAL) AS grams, CAST(json_extract(p.raw_json, '$[7]') AS REAL) AS price, json_extract(p.raw_json, '$[8]') AS url FROM products p JOIN retailers r ON r.id = p.retailer_id LEFT JOIN strains s ON s.id = p.canonical_strain_id LEFT JOIN brands b ON b.id = p.brand_id WHERE p.source_key LIKE 'scanner:%' ORDER BY p.id LIMIT 6"
+        "SELECT p.source_key AS id, r.display_name AS retailer, COALESCE(s.canonical_name, json_extract(p.raw_json, '$[10]')) AS strain, COALESCE(b.canonical_name, json_extract(p.raw_json, '$[11]')) AS brand, json_extract(p.raw_json, '$[5]') AS category, CAST(json_extract(p.raw_json, '$[6]') AS REAL) AS grams, CAST(json_extract(p.raw_json, '$[7]') AS REAL) AS price, json_extract(p.raw_json, '$[8]') AS url FROM products p JOIN retailers r ON r.id = p.retailer_id LEFT JOIN strains s ON s.id = p.canonical_strain_id LEFT JOIN brands b ON b.id = p.brand_id WHERE p.source_key LIKE 'scanner:%' AND r.do_not_publish = 0 AND coalesce(s.do_not_publish, 0) = 0 AND coalesce(b.do_not_publish, 0) = 0 ORDER BY p.id"
       ).all();
-      return Response.json({products: result.results || []}, {headers: {'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*'}});
+      let products = result.results || [];
+      if ((await env.CATALOG_DB.prepare(publicationState).first()).has_hidden) {
+        const rules = await loadPublicationRules(env, request);
+        products = products.filter(row => !rules.offerHidden(row));
+      }
+      return Response.json({products: products.slice(0, 6)}, {headers: {'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*'}});
     }
-    const catalogPaths = ['/data/site-data.json', '/data/catalog.json', '/data/brands.json', '/data/retailer_locations.json', '/data/published-strains.json'];
-    if (request.method === 'GET' && catalogPaths.includes(url.pathname)) {
+    const catalogPaths = ['/data/site-data.json', '/data/catalog.json', '/data/brands.json', '/data/retailer_locations.json', '/data/published-strains.json', '/data/business_tags.json'];
+    if (['GET', 'HEAD'].includes(request.method) && catalogPaths.includes(url.pathname)) {
       if (!env.CATALOG_DB) return new Response('Catalog temporarily unavailable', {status: 503});
-      return cachedLiveCatalog(request, env, ctx);
+      const response = await cachedLiveCatalog(new Request(request.url), env, ctx);
+      return request.method === 'HEAD' ? new Response(null, {status: response.status, headers: response.headers}) : response;
     }
+    const publicationAssets = ['/data/review_candidates.json', '/data/market-price-history.json', '/data/market-price-monthly.json'];
+    if (['GET', 'HEAD'].includes(request.method) && publicationAssets.includes(url.pathname)) {
+      try {
+        const state = await env.CATALOG_DB.prepare(publicationState).first();
+        const response = await publicationAsset(new Request(request.url), env, state);
+        const headers = new Headers(response.headers);
+        headers.set('Cache-Control', 'no-store');
+        return new Response(request.method === 'HEAD' ? null : response.body, {status: response.status, headers});
+      } catch {
+        return new Response('Catalog temporarily unavailable', {status: 503});
+      }
+    }
+    if (url.pathname.startsWith('/data/')) return new Response('Not found', {status: 404});
     // The former site used /map; keep one canonical map entrypoint.
     if (url.pathname === '/map' || url.pathname === '/map/') {
       return Response.redirect(new URL('/map.html', url), 302);
