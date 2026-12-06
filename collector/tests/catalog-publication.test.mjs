@@ -135,3 +135,15 @@ test('catalog edge cache keys change immediately when a publication setting chan
   revision=2;
   assert.deepEqual((await read()).rows.map(row=>row.id),['a','b']);
 });
+
+test('a withheld product page cannot reappear under an alternate scanner brand', () => {
+  const shared=url+'/products/same-variant';
+  const archived={...snapshot.catalog[0],url:shared,reviewed_identity:true};
+  const listed={...snapshot,catalog:[archived,snapshot.catalog[1]]};
+  const alternate={...fresh,source_url:shared,retailer_key:'location-a',public_json:JSON.stringify({
+    ...archived,id:'new-id',store_id:'location-a',brand:'Another brand',reviewed_identity:false,
+  })};
+  const edited={...base,offers:[alternate],brands:base.brands.map(row=>({...row,do_not_publish:1}))};
+  assert.deepEqual(mergeCatalog(listed,edited).catalog.map(row=>row.id),['b']);
+  assert.deepEqual(mergeCatalog(listed,{...edited,brands:base.brands}).catalog.map(row=>row.id),['a','b']);
+});

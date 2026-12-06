@@ -330,14 +330,24 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
 
   const catalog = [];
   const productKeys = new Map();
+  const withheldPages = new Set();
+  function withheld(raw, enriched, productKey) {
+    if (!isHiddenOffer(raw, productKey) && !isHiddenOffer(enriched, productKey)) return false;
+    if (productPage(enriched)) {
+      const key = listingKey(enriched);
+      if (key) withheldPages.add(key);
+    }
+    return true;
+  }
   function validated(offer, rawSource) {
     const {grams, reasons} = offerQuality({...offer, raw_source: rawSource});
     return reasons.length ? null : grams === null ? offer : {...offer, package_g: grams};
   }
   for (const entry of snapshot.catalog) {
-    if (isHiddenOffer(entry) || isExcludedOffer(entry) || retired.has(catalogLinkKey(entry.url)) || retailerClosure(entry) || catalogModel.isTincture(entry)) continue;
-    const offer = validated(enrich(entry), entry.raw_source);
-    if (!offer || isHiddenOffer(offer)) continue;
+    if (isExcludedOffer(entry) || retired.has(catalogLinkKey(entry.url)) || retailerClosure(entry) || catalogModel.isTincture(entry)) continue;
+    const enriched = enrich(entry);
+    const offer = validated(enriched, entry.raw_source);
+    if (withheld(entry, offer || enriched) || !offer) continue;
     const key = listingKey(offer);
     const index = key && productKeys.get(key);
     if (Number.isInteger(index) && productPage(offer)) {
@@ -350,9 +360,9 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
   }
   for (const row of offers) {
     const offer = JSON.parse(row.public_json);
-    if (isHiddenOffer({...offer, retailer_key: row.retailer_key}, row.offer_key) || isExcludedOffer(offer) || retired.has(catalogLinkKey(row.source_url)) ||
+    if (isExcludedOffer(offer) || retired.has(catalogLinkKey(row.source_url)) ||
         retailerClosure({...offer, url: row.source_url}) || catalogModel.isTincture(offer)) continue;
-    const product = validated(enrich({
+    const enriched = enrich({
       id: offer.id, retailer_id: offer.store_id, retailer: offer.retailer,
       strain: offer.strain || offer.product_name, brand: offer.brand || '',
       product_name: offer.product_name, category: observedCategory(offer), package_g: offer.package_g,
@@ -360,8 +370,9 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
       url: row.source_url, source_id: offer.source_id, availability_status: 'listed',
       ...reviewedListingFields(offer),
       ...scannerObservation(row, offer),
-    }), offer.raw_source);
-    if (!product || isHiddenOffer(product, row.offer_key)) continue;
+    });
+    const product = validated(enriched, offer.raw_source);
+    if (withheld({...offer, retailer_key: row.retailer_key}, product || enriched, row.offer_key) || !product) continue;
     const key = listingKey(product);
     const index = productKeys.get(key);
     if (Number.isInteger(index)) {
@@ -383,12 +394,16 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
       catalog.push(product);
     }
   }
+  // The historical and scanner records can disagree about the brand of the
+  // same product page. A rejected copy must not expose its alternate record.
+  const publicCatalog = withheldPages.size ? catalog.filter(row =>
+    !productPage(row) || !withheldPages.has(listingKey(row))) : catalog;
   const publicRetailers = [...catalogRetailers.values()].filter(row => !retailerHidden(row)).map(withRetailerClosure);
   const filterStrains = entries => Object.fromEntries(Object.entries(entries || {})
     .filter(([name]) => !publication.strainHidden(name)));
   const publicGenetics = [...genetics.values()].flat().filter(row => !publication.strainHidden(row.strain));
   return {
-    ...snapshot, catalog, retailers: publicRetailers,
+    ...snapshot, catalog: publicCatalog, retailers: publicRetailers,
     brands: [...catalogBrands.values()].filter(row => !publication.brandHidden(row.name)),
     business_tags: {
       ...snapshot.business_tags,
@@ -403,8 +418,8 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
       rcwm_strains: {...snapshot.rcwm_strains, strains: filterStrains(snapshot.rcwm_strains.strains)},
     }),
     ...(publication.active && snapshot.manifest && {
-      manifest: {...snapshot.manifest, listings: catalog.length,
-        retailers: new Set(catalog.map(row => row.retailer_id || row.retailer)).size,
+      manifest: {...snapshot.manifest, listings: publicCatalog.length,
+        retailers: new Set(publicCatalog.map(row => row.retailer_id || row.retailer)).size,
         retailer_directory_locations: publicRetailers.length,
         new_retailer_sources: undefined, new_offers_source_observed: undefined,
         last_auto_promotion: undefined, menu_url_audit: undefined},
