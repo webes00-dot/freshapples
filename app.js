@@ -572,7 +572,22 @@ function exportCSV(){const heads=['id','retailer','strain','brand','category','p
  try{const snapshot=await publicSnapshot;const values=snapshot.retailers;retailerDirectory=Array.isArray(values)?values:[];publishedBusinessTags=snapshot.business_tags||{brands:[],retailers:[]};publishedBrandDirectory=Array.isArray(snapshot.brands)?snapshot.brands:[]}catch{}
  try{const types=(await publicSnapshot).strain_types;if(types&&typeof types==='object'&&!Array.isArray(types))reviewedStrainTypes=new Map(Object.entries(types).filter(([k,v])=>k&&['Sativa','Indica','Hybrid','Balanced Hybrid','Sativa-leaning Hybrid','Indica-leaning Hybrid'].includes(v)));}catch{}
 // Always load the current public feed; stale local imports must not override published corrections.
-try{const dat=(await publicSnapshot).catalog;if(!Array.isArray(dat)||!dat.length)throw Error('Invalid unified catalog');listings=dat.map(norm).filter(valid);localOverride=false;try{localStorage.removeItem('mntrees_local_override')}catch{}
+try{const {catalog:dat,publication_revision:revision=0}=await publicSnapshot;listings=dat.map(norm).filter(valid);localOverride=false;
+ let savedRevision='0';
+ try{savedRevision=localStorage.getItem('mntrees_publication_revision')||'0'}catch{}
+ const publicationChanged=String(revision)!==savedRevision;
+ if(publicationChanged){
+   snapshots=[];
+   offerHistory={previous:null,current:null};
+ }
+ try{
+   localStorage.removeItem('mntrees_local_override');
+   if(publicationChanged){
+     localStorage.removeItem(snapkey);
+     localStorage.removeItem('mntrees_offer_history_v1');
+     localStorage.setItem('mntrees_publication_revision',String(revision));
+   }
+ }catch{}
  // Preserve comparable price history when a new published catalog is observed.
  // A new signature is recorded once per browser; reloads do not create fake trends.
  const signature=dat.reduce((h,o)=>{

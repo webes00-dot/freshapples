@@ -1,4 +1,4 @@
-import queries from './scanner-entity-queries.json';
+import queries from './scanner-entity-queries.json' with { type: 'json' };
 import { scannerRun } from './scanner-ingest.js';
 
 const WRITE_OPERATIONS = {
