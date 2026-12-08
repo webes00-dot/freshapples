@@ -70,6 +70,23 @@ def workflow_token():
     return request_json(request)["value"]
 
 
+def public_listing_ids(headers):
+    request = urllib.request.Request(ENDPOINT, data=b"{}", headers={
+        **headers, "X-MNtrees-Scan-Status": "public-ids",
+    })
+    ids = request_json(request, attempts=30, retry_statuses=(400, 404, 405, 429, 502, 503))
+    if not isinstance(ids, list) or not all(isinstance(id_, str) and id_ for id_ in ids):
+        raise RuntimeError("Invalid published listing IDs.")
+    return set(ids)
+
+
+def public_listing_delta(before, after):
+    return {
+        "listings_added": len(after - before),
+        "listings_removed": len(before - after),
+    }
+
+
 def verified_rows(rows, headers):
     request = urllib.request.Request(ENDPOINT, data=b"{}", headers={
         **headers, "X-MNtrees-Scan-Status": "links",
@@ -114,6 +131,7 @@ def main():
         ENDPOINT, data=b"{}", headers={**headers, "X-MNtrees-Scan-Status": "ready"},
     )
     request_json(readiness, attempts=18, retry_statuses=(400, 404, 405, 429, 502, 503))
+    before = public_listing_ids(headers) if args.status_file else None
     rows = verified_rows(rows, headers)
     updated = added = recorded = unmapped = quarantined = 0
     for start in range(0, len(rows), 100):
@@ -138,10 +156,13 @@ def main():
         raise RuntimeError("No scanned listings matched a retailer in the catalog database.")
 
     if args.status_file:
-        report = {"checked_at": scan["checked_at"], "listings_added": added}
+        report = {
+            "checked_at": scan["checked_at"],
+            **public_listing_delta(before, public_listing_ids(headers)),
+        }
         request = urllib.request.Request(
             ENDPOINT, data=json.dumps(report).encode(),
-            headers={**headers, "X-MNtrees-Scan-Status": "publish"},
+            headers={**headers, "X-MNtrees-Scan-Status": "publish-public"},
         )
         status = request_json(request, attempts=8)
         args.status_file.write_text(json.dumps(status, indent=2) + "\n", encoding="utf-8")

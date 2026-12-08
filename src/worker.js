@@ -60,14 +60,19 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (env.CATALOG_DB?.withSession && (url.pathname.startsWith('/data/') ||
-      url.pathname === '/api/catalog-test' || url.pathname === '/api/reviews' || url.pathname === '/scan-status.json')) {
+      url.pathname === '/api/catalog-test' || url.pathname === '/api/reviews' ||
+      url.pathname === '/scan-status.json' ||
+      (url.pathname === '/api/internal/scanner-offers' &&
+        request.headers.get('X-MNtrees-Scan-Status') === 'public-ids'))) {
       env = {...env, CATALOG_DB: env.CATALOG_DB.withSession('first-primary')};
     }
     if (url.pathname === '/scan-status.json' && request.method === 'GET' && env.CATALOG_DB) {
       const status = await publishedScanStatus(env.CATALOG_DB);
       if (status) {
         try {
-          if (!(await env.CATALOG_DB.prepare(publicationState).first()).has_hidden) return status;
+          const report = await status.clone().json();
+          if (report.scope === 'public_catalog' ||
+            !(await env.CATALOG_DB.prepare(publicationState).first()).has_hidden) return status;
           const {completed_at} = await status.json();
           return Response.json({completed_at}, {headers: {'Cache-Control': 'no-store'}});
         } catch {
@@ -77,17 +82,20 @@ export default {
     }
     if (url.pathname === '/api/internal/scanner-offers') {
       const statusAction = request.headers.get('X-MNtrees-Scan-Status');
-      if (statusAction === 'links') {
+      if (statusAction === 'links' || statusAction === 'public-ids') {
         if (request.method !== 'POST') return new Response('Method not allowed', {status: 405});
         if (!await scannerRun(request)) return new Response('Unauthorized scanner workflow', {status: 401});
         const catalogUrl = new URL('/data/catalog.json', url);
-        const response = await liveCatalog(new Request(catalogUrl), env, {includeUnpublished: true});
+        const response = await liveCatalog(new Request(catalogUrl), env, {includeUnpublished: statusAction === 'links'});
         if (!response.ok) return response;
         const listings = await response.json();
-        return Response.json(listings.map(({url}) => ({url})), {headers: {'Cache-Control': 'no-store'}});
+        const projection = statusAction === 'links'
+          ? listings.map(({url}) => ({url}))
+          : listings.map(({id}) => String(id ?? ''));
+        return Response.json(projection, {headers: {'Cache-Control': 'no-store'}});
       }
       if (statusAction === 'retire-links') return retireScannerLinks(request, env.CATALOG_DB);
-      if (statusAction === 'ready' || statusAction === 'publish') {
+      if (['ready', 'publish', 'publish-public'].includes(statusAction)) {
         return publishScanStatus(request, env.CATALOG_DB, statusAction);
       }
       return ingestScannerOffers(request, env.CATALOG_DB);
