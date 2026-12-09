@@ -52,7 +52,7 @@ def menu_cards(html, base):
 
 def detail_weight(html, advertised_price):
     text = plain(re.sub(r"<(?:script|style)\b[^>]*>.*?</(?:script|style)\s*>", " ", html, flags=re.I | re.S))
-    section = re.search(r"Choose your amount(.*?)\bQuantity\b", text, re.I)
+    section = re.search(r"\b(?:Choose your amount|Amount)\b(.*?)\bQuantity\b", text, re.I)
     if not section:
         return None
     weights = set()
@@ -62,7 +62,19 @@ def detail_weight(html, advertised_price):
         start = weight.end()
         if amounts and price(amounts[-1]) == advertised_price:
             weights.add(weight[1])
-    return next(iter(weights)) if len(weights) == 1 else None
+    if len(weights) == 1:
+        return next(iter(weights))
+    if not weights and any(price(m) == advertised_price for m in PRICE.finditer(section[1])):
+        # An "each" selector can still describe an explicit pack in the item description.
+        description = re.search(r"About this product(.*?)(?:You may also like|Shop by category|$)", text, re.I)
+        if description:
+            pack = re.search(r"\((\d+)\)\s*(\d*\.?\d+)\s*g\b.{0,50}\bper pack\b", description[1], re.I)
+            if pack:
+                return f"{int(pack[1]) * float(pack[2]):g} g"
+            sizes = {match[1] for match in SIZE.finditer(description[1])}
+            if len(sizes) == 1:
+                return next(iter(sizes))
+    return None
 
 
 def scan_menu(base, retailer, store_id, checked_at, fetch):
@@ -111,6 +123,11 @@ def scan_menu(base, retailer, store_id, checked_at, fetch):
                 detail = fetch(url)
                 if detail["ok"] and urlsplit(detail["url"]).hostname in HOSTS:
                     weight = detail_weight(detail["html"], amount)
+                key = str(detail.get("status") or detail.get("error") or "unknown")
+                detail_results = report.setdefault("detail_http", {})
+                detail_results[key] = detail_results.get(key, 0) + 1
+                if not weight:
+                    report["missing_weight"] = report.get("missing_weight", 0) + 1
             source_id = f"leafly:{product_id}:{variant}"
             offers.append({
                 "id": hashlib.sha256(f"{store_id}|{source_id}".encode()).hexdigest()[:20],
