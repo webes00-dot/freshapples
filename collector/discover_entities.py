@@ -258,16 +258,22 @@ def target_rows(current, legacy):
 
 
 class Names:
-    def __init__(self, rows, redirects):
+    def __init__(self, rows, redirects, *, fallback_rows=()):
         self.exact = defaultdict(set)
         self.compact = defaultdict(set)
         for row in rows:
-            self.add(row["canonical_name"], row["canonical_name"])
-            self.add(row.get("scanner_original_name"), row["canonical_name"])
-            for alias in alias_parts(row["aliases"]):
-                self.add(alias, row["canonical_name"])
+            self.add_row(row)
         for row in redirects:
             self.add(row["observed_name"], row["canonical_name"])
+        primary_names = set(self.exact)
+        for row in fallback_rows:
+            self.add_row(row, ignore=primary_names)
+
+    def add_row(self, row, *, ignore=()):
+        canonical = row["canonical_name"]
+        for label in (canonical, row.get("scanner_original_name"), *alias_parts(row["aliases"])):
+            if key(label) not in ignore:
+                self.add(label, canonical)
 
     def add(self, label, canonical):
         token = key(label)
@@ -487,8 +493,9 @@ def main():
                        for name in {*baseline.get("strain_types", {}), *baseline.get("strain_profile_references", {})}
                                     if name],
         }
-        indexes = {entity: Names(db.query(table) + published[entity],
-                                  [row for row in redirects if row["entity_type"] == entity])
+        indexes = {entity: Names(db.query(table),
+                                  [row for row in redirects if row["entity_type"] == entity],
+                                  fallback_rows=published[entity])
                    for entity, table in (("brand", "brands"), ("strain", "strains"))}
         offers = json.loads((ROOT / "data" / "candidate_products.json").read_text(encoding="utf-8"))
         commands, events = discover_products(offers, indexes, publish_observed_brands=options.publish_brands)

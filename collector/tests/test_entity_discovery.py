@@ -141,7 +141,10 @@ class EntityDiscoveryTests(unittest.TestCase):
             ('Unbound', 'reviewed', '{}', ''),
             ('Lakeside Extracts', 'reviewed', '{}', 'Lakeside Canna');
         """)
-        indexes = {"brand": Names([dict(row) for row in db.execute(OPERATIONS["brands"]["sql"])], []),
+        baseline = [{"canonical_name": "Mr. Birch", "aliases": None},
+                    {"canonical_name": "Aurora Cannabis LLC", "aliases": None}]
+        indexes = {"brand": Names([dict(row) for row in db.execute(OPERATIONS["brands"]["sql"])], [],
+                                  fallback_rows=baseline),
                    "strain": Names([], [])}
         known = ("Aurora Cannabis LLC", "Mr. Birch", "Purple Prince/GreenCrossCorp.", "Lakeside Canna")
         uncertain = ("NoCoast", "Unbound Cannabis", "Example Co x Second Labs")
