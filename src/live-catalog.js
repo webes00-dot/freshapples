@@ -44,6 +44,7 @@ function reviewedListingFields(offer) {
     ...values({
       raw_scanned_product_name: offer.raw_scanned_product_name,
       product_form: offer.product_form,
+      extract_type: offer.extract_type,
       product_variant: offer.product_variant,
       strain_type: offer.strain_type,
       ...(reviewed(offer) && {
