@@ -85,7 +85,7 @@ def direct_url(value):
 def alias_parts(value):
     if isinstance(value, list):
         return value
-    return re.split(r"[,;|\n]", value or "")
+    return re.split(r"[,;|\r\n]", value or "")
 
 
 class D1:
@@ -258,16 +258,22 @@ def target_rows(current, legacy):
 
 
 class Names:
-    def __init__(self, rows, redirects):
+    def __init__(self, rows, redirects, *, fallback_rows=()):
         self.exact = defaultdict(set)
         self.compact = defaultdict(set)
         for row in rows:
-            self.add(row["canonical_name"], row["canonical_name"])
-            self.add(row.get("scanner_original_name"), row["canonical_name"])
-            for alias in alias_parts(row["aliases"]):
-                self.add(alias, row["canonical_name"])
+            self.add_row(row)
         for row in redirects:
             self.add(row["observed_name"], row["canonical_name"])
+        primary_names = set(self.exact)
+        for row in fallback_rows:
+            self.add_row(row, ignore=primary_names)
+
+    def add_row(self, row, *, ignore=()):
+        canonical = row["canonical_name"]
+        for label in (canonical, row.get("scanner_original_name"), *alias_parts(row["aliases"])):
+            if key(label) not in ignore:
+                self.add(label, canonical)
 
     def add(self, label, canonical):
         token = key(label)
@@ -376,6 +382,9 @@ def discover_products(offers, indexes, *, publish_observed_brands=False):
         for entity, label in (("brand", brand), ("strain", strain)):
             if not acceptable(label) or not offer.get("store_id"):
                 continue
+            if (entity == "brand" and not reviewed and key(observed_brand) != key(label)
+                    and indexes["brand"].check(observed_brand) != "new"):
+                continue
             evidence_by_name[entity, key(label)].setdefault(offer["store_id"], (label, evidence))
     for (entity, _), locations in sorted(evidence_by_name.items()):
         label, evidence = next(iter(locations.values()))
@@ -390,6 +399,9 @@ def discover_products(offers, indexes, *, publish_observed_brands=False):
             if (shortened != key(label) and index.check(shortened) != "new"
                     or re.search(r"\s+(?:x|by)\s+|[/+]", label, re.I)):
                 match = "ambiguous"
+        if match == "ambiguous":
+            events.append((entity, label, "scanner_identity_uncertain", evidence))
+            continue
         if (entity == "brand" and publish_observed_brands
                 and acceptable(evidence["observed_brand"])
                 and key(canonical_brand(evidence["observed_brand"])) == key(label)):
@@ -397,9 +409,6 @@ def discover_products(offers, indexes, *, publish_observed_brands=False):
                 "publish_observed_brand", label,
                 json.dumps({"source": "scanner", "name": label, **evidence}),
             ))
-        if match == "ambiguous":
-            events.append((entity, label, "scanner_identity_uncertain", evidence))
-            continue
         if min(len(locations), len(supporting_urls)) < 2:
             events.append((entity, label, "scanner_single_source", evidence))
             continue
@@ -484,8 +493,9 @@ def main():
                        for name in {*baseline.get("strain_types", {}), *baseline.get("strain_profile_references", {})}
                                     if name],
         }
-        indexes = {entity: Names(db.query(table) + published[entity],
-                                  [row for row in redirects if row["entity_type"] == entity])
+        indexes = {entity: Names(db.query(table),
+                                  [row for row in redirects if row["entity_type"] == entity],
+                                  fallback_rows=published[entity])
                    for entity, table in (("brand", "brands"), ("strain", "strains"))}
         offers = json.loads((ROOT / "data" / "candidate_products.json").read_text(encoding="utf-8"))
         commands, events = discover_products(offers, indexes, publish_observed_brands=options.publish_brands)

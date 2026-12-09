@@ -4,7 +4,7 @@
     "params": 0
   },
   "brands": {
-    "sql": "SELECT canonical_name, aliases, CASE WHEN json_valid(raw_json) THEN json_extract(raw_json, '$.name') END AS scanner_original_name FROM brands WHERE coalesce(research_status, '') <> 'scanner_hold'",
+    "sql": "SELECT canonical_name, aliases, CASE WHEN json_valid(raw_json) THEN json_extract(raw_json, '$.name') END AS scanner_original_name FROM brands",
     "params": 0
   },
   "strains": {
@@ -12,7 +12,7 @@
     "params": 0
   },
   "aliases": {
-    "sql": "SELECT lower(entity_type) AS entity_type, observed_name, canonical_name FROM entity_aliases WHERE lower(action) IN ('normalize', 'canonical')",
+    "sql": "SELECT lower(trim(entity_type)) AS entity_type, observed_name, canonical_name FROM entity_aliases WHERE lower(trim(action)) IN ('normalize', 'canonical')",
     "params": 0
   },
   "reviews": {
@@ -36,7 +36,7 @@
     "params": 2
   },
   "publish_observed_brand": {
-    "sql": "INSERT INTO brands (canonical_name, research_status, raw_json) SELECT ?1, 'needs_review', ?2 WHERE NOT EXISTS (SELECT 1 FROM brands WHERE lower(trim(canonical_name)) = lower(?1) OR lower(trim(CASE WHEN json_valid(raw_json) THEN json_extract(raw_json, '$.name') END)) = lower(?1)) AND NOT EXISTS (SELECT 1 FROM entity_aliases WHERE lower(entity_type) = 'brand' AND lower(trim(observed_name)) = lower(?1) AND lower(action) IN ('normalize', 'canonical')) AND EXISTS (SELECT 1 FROM scanner_offers WHERE source_url IN (SELECT value FROM json_each(?2, '$.supporting_urls')) AND lower(trim(json_extract(public_json, '$.observed_brand'))) = lower(trim(json_extract(?2, '$.observed_brand')))) ON CONFLICT(canonical_name) DO NOTHING RETURNING canonical_name",
+    "sql": "WITH labels(name) AS ( SELECT lower(trim(?1)) UNION SELECT lower(trim(json_extract(?2, '$.observed_brand'))) ) INSERT INTO brands (canonical_name, research_status, raw_json) SELECT ?1, 'needs_review', ?2 WHERE NOT EXISTS ( SELECT 1 FROM brands AS b WHERE lower(trim(b.canonical_name)) IN (SELECT name FROM labels) OR lower(trim(CASE WHEN json_valid(b.raw_json) THEN json_extract(b.raw_json, '$.name') END)) IN (SELECT name FROM labels) OR EXISTS ( SELECT 1 FROM json_each('[' || replace(json_quote(replace(replace(replace(replace(coalesce(b.aliases, ''), ',', ';'), '|', ';'), char(10), ';'), char(13), ';')), ';', '\",\"') || ']') AS alias WHERE lower(trim(alias.value)) IN (SELECT name FROM labels) ) ) AND NOT EXISTS ( SELECT 1 FROM entity_aliases WHERE lower(trim(entity_type)) = 'brand' AND lower(trim(action)) IN ('normalize', 'canonical') AND lower(trim(observed_name)) IN (SELECT name FROM labels) ) AND EXISTS ( SELECT 1 FROM scanner_offers WHERE source_url IN (SELECT value FROM json_each(?2, '$.supporting_urls')) AND lower(trim(json_extract(public_json, '$.observed_brand'))) = lower(trim(json_extract(?2, '$.observed_brand'))) ) ON CONFLICT(canonical_name) DO NOTHING RETURNING canonical_name",
     "params": 2
   },
   "add_strain": {
