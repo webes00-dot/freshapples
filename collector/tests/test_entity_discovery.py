@@ -100,14 +100,14 @@ class EntityDiscoveryTests(unittest.TestCase):
     def test_publish_single_observed_brand_and_skip_an_existing_alias(self):
         db = sqlite3.connect(":memory:")
         db.executescript("""
-          CREATE TABLE brands (canonical_name TEXT COLLATE NOCASE UNIQUE, research_status TEXT, raw_json TEXT);
+          CREATE TABLE brands (canonical_name TEXT COLLATE NOCASE UNIQUE, research_status TEXT, raw_json TEXT, aliases TEXT);
           CREATE TABLE entity_aliases (entity_type TEXT, observed_name TEXT, canonical_name TEXT, action TEXT);
           CREATE TABLE scanner_offers (source_url TEXT, public_json TEXT);
         """)
         indexes = {"brand": Names([], []), "strain": Names([], [])}
         offer = {
             "url": "https://example.com/store/one", "store_id": "store-one", "category": "Concentrate",
-            "source_method": "legacy_html_card", "observed_brand": "Example Co x Second Labs",
+            "source_method": "legacy_html_card", "observed_brand": "Example Farms",
         }
         commands, _ = discover_products([offer], indexes, publish_observed_brands=True)
         self.assertEqual([command["operation"] for command in commands], ["publish_observed_brand"])
@@ -119,10 +119,40 @@ class EntityDiscoveryTests(unittest.TestCase):
                    (offer["observed_brand"],))
         self.assertEqual(db.execute(sql, params).fetchall(), [])
         db.execute("DELETE FROM entity_aliases")
+        db.execute("INSERT INTO brands VALUES ('Existing Brand', 'scanner_hold', '{}', ?)",
+                   ("One, Two; Three| Four\r\n eXample Farms ",))
+        self.assertEqual(db.execute(sql, params).fetchall(), [])
+        db.execute("DELETE FROM brands")
         self.assertEqual(db.execute(sql, params).fetchall(), [(offer["observed_brand"],)])
         db.execute("UPDATE brands SET canonical_name = 'Edited Name', research_status = 'reviewed'")
         self.assertEqual(db.execute(sql, params).fetchall(), [])
         self.assertEqual(db.execute("SELECT research_status FROM brands").fetchone(), ("reviewed",))
+
+    def test_brand_discovery_honors_merges_and_reports_possible_duplicates(self):
+        db = sqlite3.connect(":memory:")
+        db.row_factory = sqlite3.Row
+        db.executescript("""
+          CREATE TABLE brands (canonical_name TEXT, research_status TEXT, raw_json TEXT, aliases TEXT);
+          INSERT INTO brands VALUES
+            ('Aurora Cannabis', 'reviewed', '{}', 'Aurora Cannabis LLC'),
+            ('Verist Fields', 'reviewed', '{}', 'Verist; Mr. Birch'),
+            ('Green Cross Corp', 'scanner_hold', '{}', 'Purple Prince/GreenCrossCorp.; Purple Prince'),
+            ('No Coast Wellness', 'reviewed', '{}', 'No Coast'),
+            ('Unbound', 'reviewed', '{}', ''),
+            ('Lakeside Extracts', 'reviewed', '{}', 'Lakeside Canna');
+        """)
+        indexes = {"brand": Names([dict(row) for row in db.execute(OPERATIONS["brands"]["sql"])], []),
+                   "strain": Names([], [])}
+        known = ("Aurora Cannabis LLC", "Mr. Birch", "Purple Prince/GreenCrossCorp.", "Lakeside Canna")
+        uncertain = ("NoCoast", "Unbound Cannabis", "Example Co x Second Labs")
+        offers = [{"url": f"https://example.com/product/{i}", "store_id": "store-one",
+                   "source_method": "legacy_html_card", "observed_brand": label}
+                  for i, label in enumerate((*known, *uncertain, "StayLIT"))]
+        commands, events = discover_products(offers, indexes, publish_observed_brands=True)
+        self.assertEqual([(row["operation"], row["params"][0]) for row in commands],
+                         [("publish_observed_brand", "StayLIT")])
+        self.assertEqual({label for _, label, reason, _ in events if reason == "scanner_identity_uncertain"},
+                         set(uncertain))
 
     def test_publish_retailer_uses_location_identity_and_keeps_admin_edits(self):
         db = sqlite3.connect(":memory:")

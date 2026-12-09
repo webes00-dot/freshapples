@@ -85,7 +85,7 @@ def direct_url(value):
 def alias_parts(value):
     if isinstance(value, list):
         return value
-    return re.split(r"[,;|\n]", value or "")
+    return re.split(r"[,;|\r\n]", value or "")
 
 
 class D1:
@@ -376,6 +376,9 @@ def discover_products(offers, indexes, *, publish_observed_brands=False):
         for entity, label in (("brand", brand), ("strain", strain)):
             if not acceptable(label) or not offer.get("store_id"):
                 continue
+            if (entity == "brand" and not reviewed and key(observed_brand) != key(label)
+                    and indexes["brand"].check(observed_brand) != "new"):
+                continue
             evidence_by_name[entity, key(label)].setdefault(offer["store_id"], (label, evidence))
     for (entity, _), locations in sorted(evidence_by_name.items()):
         label, evidence = next(iter(locations.values()))
@@ -390,6 +393,9 @@ def discover_products(offers, indexes, *, publish_observed_brands=False):
             if (shortened != key(label) and index.check(shortened) != "new"
                     or re.search(r"\s+(?:x|by)\s+|[/+]", label, re.I)):
                 match = "ambiguous"
+        if match == "ambiguous":
+            events.append((entity, label, "scanner_identity_uncertain", evidence))
+            continue
         if (entity == "brand" and publish_observed_brands
                 and acceptable(evidence["observed_brand"])
                 and key(canonical_brand(evidence["observed_brand"])) == key(label)):
@@ -397,9 +403,6 @@ def discover_products(offers, indexes, *, publish_observed_brands=False):
                 "publish_observed_brand", label,
                 json.dumps({"source": "scanner", "name": label, **evidence}),
             ))
-        if match == "ambiguous":
-            events.append((entity, label, "scanner_identity_uncertain", evidence))
-            continue
         if min(len(locations), len(supporting_urls)) < 2:
             events.append((entity, label, "scanner_single_source", evidence))
             continue
