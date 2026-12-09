@@ -53,6 +53,7 @@ function extractCategoriesIn(label){
 }
 function extractTypeOf(offer, form=typeOf(offer)){
  if(form!=="Vape"&&form!=="Concentrates")return null;
+ if(simplify(offer.extract_type)==="unspecified")return null;
  const declared=extractCategoriesIn(offer.extract_type);
  if(declared.length===1)return {category:declared[0],inferred:false};
  const label=[offer.extract_type,offer.category,offer.product_form,offer.product_variant,
