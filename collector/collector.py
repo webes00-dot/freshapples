@@ -19,6 +19,7 @@ from brand_aliases import canonical_brand
 from flowhub_adapter import extract_cards as extract_flowhub_cards
 from legacy_menu_adapter import extract_cards as extract_legacy_cards
 from sweed_adapter import PLATFORM_ASSET as SWEED_PLATFORM_ASSET, extract_cards as extract_sweed_cards
+from leafly_adapter import scan_menu as scan_leafly_menu
 from track_menu_misses import menu_page
 from retailer_closures import is_closed_retailer
 
@@ -215,6 +216,11 @@ def scan_target(target, extra_categories, checked_at, delay):
     status = {"retailer": target["retailer"], "license": target["license"],
               "url": url, "checked_at": checked_at, "connection": "not_tested",
               "extraction": "not_tested", "count": 0}
+    if url.rstrip("/") == "https://www.leafly.com/dispensary-info/the-stash-co----minnesota-":
+        offers, pages = scan_leafly_menu(url, target["retailer"], target["license"], checked_at, fetch)
+        status.update(connection="reachable" if any(p.get("http_status") == 200 for p in pages) else "failed",
+                      extraction="leafly_menu_card", count=len(offers), leafly_pages=pages)
+        return [status], offers
     if not url:
         status["connection"] = "no_url"
     else:
