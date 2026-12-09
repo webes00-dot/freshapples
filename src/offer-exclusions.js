@@ -1,7 +1,8 @@
 import exclusions from '../config/offer-exclusions.json' with { type: 'json' };
 
 const excludedOfferIds = new Set(exclusions.map(entry => entry.offerId));
-const excludedSourceProducts = new Set(exclusions.map(entry => entry.retailerId + '|' + entry.sourceProductId));
+const excludedSourceProducts = new Set(exclusions.filter(entry => entry.sourceProductId)
+  .map(entry => entry.retailerId + '|' + entry.sourceProductId));
 
 export function isExcludedOffer(offer) {
   if (excludedOfferIds.has(offer.id)) return true;
