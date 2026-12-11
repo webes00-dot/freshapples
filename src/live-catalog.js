@@ -1,5 +1,6 @@
 import catalogModel from '../catalog-model.js';
 import { publicationRules, publicationQueries } from './catalog-publication.js';
+import { monthlyMarketPrices } from './market-prices.js';
 import { catalogLinkKey } from './scanner-retired-links.js';
 import reviewedMenuIdentities from '../collector/config/reviewed_menu_identities.json' with { type: 'json' };
 import { menuIdentityResolver } from './menu-title.js';
@@ -462,6 +463,12 @@ export async function liveCatalog(request, env, {includeUnpublished = false, rev
         }
       }
       return Response.json({strains: [...names].sort()}, {
+        headers: {'Cache-Control': 'no-store', 'X-MNtrees-Catalog-Source': 'd1'},
+      });
+    }
+    if (url.pathname === '/data/market-price-catalog.json') {
+      const observations = await monthlyMarketPrices(env.CATALOG_DB, data.catalog);
+      return Response.json({observations}, {
         headers: {'Cache-Control': 'no-store', 'X-MNtrees-Catalog-Source': 'd1'},
       });
     }

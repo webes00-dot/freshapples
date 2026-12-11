@@ -25,7 +25,7 @@ Build outputs are in `dist/` and checked in a GitHub Actions artifact, accompani
 
 ## Market pricing trends
 
-`market-prices.js` now defines one three-series monthly line chart with flower, pre-roll and concentrate prices and no empty 2023–2025 axis span. The source observations are in `data/market-price-monthly.json`; the chart begins at the first observed month rather than inventing measurements.
+Market Prices shows a monthly price-per-gram chart for each catalog category. The Worker calculates medians from one dated price per public listing per month, including archived scanner observations for listings still in the public catalog. Sourced reference observations in `data/market-price-monthly.json` fill available months without a catalog median.
 
 ## Recovery and release documentation
 

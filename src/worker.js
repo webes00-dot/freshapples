@@ -45,7 +45,8 @@ async function cachedLiveCatalog(request, env, ctx) {
   // Cache only assemblies that include the current retirement records.
   if (response.ok && response.headers.get('X-MNtrees-Catalog-Source') === 'd1') {
     const headers = new Headers(response.headers);
-    headers.set('Cache-Control', 'public, max-age=300');
+    const maxAge = url.pathname === '/data/market-price-catalog.json' ? 3600 : 300;
+    headers.set('Cache-Control', 'public, max-age=' + maxAge);
     const cacheable = new Response(response.clone().body, {
       status: response.status, headers
     });
@@ -143,7 +144,7 @@ export default {
       }
       return Response.json({products: products.slice(0, 6)}, {headers: {'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*'}});
     }
-    const catalogPaths = ['/data/site-data.json', '/data/catalog.json', '/data/brands.json', '/data/retailer_locations.json', '/data/published-strains.json', '/data/business_tags.json'];
+    const catalogPaths = ['/data/site-data.json', '/data/catalog.json', '/data/brands.json', '/data/retailer_locations.json', '/data/published-strains.json', '/data/business_tags.json', '/data/market-price-catalog.json'];
     if (['GET', 'HEAD'].includes(request.method) && catalogPaths.includes(url.pathname)) {
       if (!env.CATALOG_DB) return new Response('Catalog temporarily unavailable', {status: 503});
       const response = await cachedLiveCatalog(new Request(request.url), env, ctx);
