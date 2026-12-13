@@ -27,8 +27,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Build storefront
         run: bash build.sh
+      - name: Verify catalog identities before publishing
+        run: node --test collector/tests/menu-title.test.mjs
       - name: Deploy production Worker
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -421,3 +421,50 @@ test('D’Ope Aurora blend names share one resin card without merging other prod
   assert.equal(published.length, 5);
   assert.ok(published.every(row => row.menu_strain === 'Aurora Mix' && row.extract_type === 'Resin'));
 });
+
+test('published headings apply approved aliases to archived and rescanned offers', () => {
+  const names = [
+    ['Auto Pilot', 'Autopilot'],
+    ['Avio - Auto Pilot Infused Preroll', 'Autopilot'],
+    ['PR Auto Pilot Distillate Infused Pre-Roll', 'Autopilot'],
+    ['Apex Oranges', 'Apex Orange'],
+    ['Double Sour Grapes', 'Double Sour Grape'],
+    ['Gods Breath', "God's Breath"],
+    ['Cloud Berry', 'Cloudberry'],
+    ['Star-Dust', 'Star-Dust'],
+    ['Stard Ust', 'Stard Ust'],
+    ['Stardust', 'Stardust'],
+  ];
+  const archived = names.map(([name], index) => ({
+    id: 'archived-' + index, retailer: 'Store ' + index, retailer_id: 'store-' + index, strain: name, product_name: name,
+    brand: 'Avio', category: 'Preroll', package_g: 1, price: 20, reviewed_identity: index !== 1 && index !== 2,
+    ...(index === 4 && {master_strain: name, menu_strain: name}),
+    url: 'https://example.com/products/' + index,
+  }));
+  const {catalog} = mergeCatalog({
+    brands: [], retailers: [], catalog: archived,
+  }, {
+    retailers: [], brands: [],
+    strains: [
+      {canonical_name: 'Autopilot', aliases: 'Autopilot XXL'},
+      {canonical_name: 'Apex Orange', aliases: 'Apex Oranges'},
+      {canonical_name: "God's Breath"},
+      {canonical_name: 'Double Sour Grape'},
+      {canonical_name: 'Double Sour Grapes'},
+      {canonical_name: 'Star-Dust'},
+      {canonical_name: 'Stard Ust'},
+    ],
+    entityAliases: [{entity_type: 'strain', observed_name: 'Double Sour Grapes', canonical_name: 'Double Sour Grape'}],
+    offers: [{
+      source_url: 'https://example.com/products/fresh', price_cents: 2100,
+      public_json: JSON.stringify({id: 'fresh', store_id: 'store', retailer: 'Store',
+        strain: 'Auto Pilot', product_name: 'Auto Pilot', brand: 'Avio', category: 'Preroll', package_g: 1}),
+    }],
+  });
+  // Compact matching must not resolve a name that fits two distinct masters.
+  const expected = names.map(([, name]) => name);
+  assert.deepEqual(catalog.map(offer => model.enriched(offer).displayStrain), [...expected, 'Autopilot']);
+  const cards = model.groupOffers(catalog);
+  assert.deepEqual(cards.find(card => card.strain === 'Autopilot').offers.map(offer => offer.id),
+    ['archived-0', 'archived-1', 'archived-2', 'fresh']);
+});

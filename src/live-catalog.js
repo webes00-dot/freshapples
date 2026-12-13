@@ -4,6 +4,7 @@ import { monthlyMarketPrices } from './market-prices.js';
 import { catalogLinkKey } from './scanner-retired-links.js';
 import reviewedMenuIdentities from '../collector/config/reviewed_menu_identities.json' with { type: 'json' };
 import { menuIdentityResolver } from './menu-title.js';
+import menuStrainAliases from './menu-strain-aliases.json' with { type: 'json' };
 import { retailerClosure, withRetailerClosure } from './retailer-closures.js';
 import { isExcludedOffer } from './offer-exclusions.js';
 import { observedCategory, offerQuality } from './offer-quality.js';
@@ -88,6 +89,41 @@ function directoryIndex(rows, nameField) {
   return name => exact.get(normalize(name)) ?? alternate.get(normalize(name));
 }
 
+function strainDirectory(rows, entityAliases) {
+  const canonical = new Map(rows.map(row => [normalize(row.canonical_name), row]));
+  const alternates = new Map();
+  function addAlias(name, row) {
+    const key = normalize(name);
+    if (!key || key === normalize(row.canonical_name)) return;
+    alternates.set(key, alternates.has(key) && alternates.get(key) !== row ? null : row);
+  }
+  for (const row of rows) {
+    for (const name of aliases(row.aliases)) addAlias(name, row);
+  }
+  for (const alias of entityAliases) {
+    const row = canonical.get(normalize(alias.canonical_name));
+    if (alias.entity_type === 'strain' && row) addAlias(alias.observed_name, row);
+  }
+
+  for (const [name, canonicalName] of Object.entries(menuStrainAliases)) {
+    const key = normalize(canonicalName);
+    if (!canonical.has(key)) canonical.set(key, {canonical_name: canonicalName});
+    addAlias(name, canonical.get(key));
+  }
+
+  const exact = name => alternates.get(name) ?? canonical.get(name);
+  const compact = new Map();
+  for (const name of new Set([...canonical.keys(), ...alternates.keys()])) {
+    const key = name.replaceAll(' ', '');
+    const row = alternates.has(name) && !alternates.get(name) ? null : exact(name);
+    compact.set(key, compact.has(key) && compact.get(key) !== row ? null : row);
+  }
+  return name => {
+    const key = normalize(name);
+    return exact(key) ?? compact.get(key.replaceAll(' ', ''));
+  };
+}
+
 function urlIdentity(value) {
   if (!httpUrl(value)) return '';
   const url = new URL(value);
@@ -141,7 +177,7 @@ function listingKey(offer) {
 }
 
 export function mergeCatalog(snapshot, {retailers, brands, strains, offers, retiredLinks = [],
-  redirects, entityAliases, blockedProducts, includeUnpublished = false}) {
+  redirects, entityAliases = [], blockedProducts, includeUnpublished = false}) {
   const publication = publicationRules(includeUnpublished ? {} : {
     retailers, brands, strains, redirects, entityAliases, blockedProducts,
     legacyRetailers: snapshot.retailers, legacyBrands: snapshot.brands,
@@ -247,7 +283,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
   }
 
   const matchableStrains = strains.filter(row => row.review_status !== 'scanner_hold' || row.do_not_publish === 1);
-  const findStrain = directoryIndex(matchableStrains, 'canonical_name');
+  const findStrain = strainDirectory(matchableStrains, entityAliases);
   const strainKeys = new Map();
   const publicStrains = Object.keys(snapshot.strain_profile_references || {}).map(canonical_name => ({canonical_name}));
   const publicStrainsByName = directoryIndex([
@@ -323,7 +359,13 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
     const menuIdentity = reviewedIdentity || readMenuIdentity(offer);
     const displayBrand = keepReviewedFields ? offer.brand : menuIdentity?.brand || brand?.canonical_name || offer.brand;
     const isNorthpark = catalogModel.canonicalBrand(displayBrand) === 'Northpark Cannabis';
-    const strain = findStrain(menuIdentity?.strain || offer.master_strain || offer.strain);
+    const menuStrain = menuIdentity?.strain || offer.menu_strain;
+    const declaredStrain = menuStrain || offer.master_strain;
+    const heading = declaredStrain || catalogModel.enriched(offer).displayStrain;
+    const preroll = /preroll/i.test(catalogModel.typeOf(offer));
+    const strain = findStrain(declaredStrain || offer.strain) || findStrain(heading)
+      || (preroll && findStrain(heading.replace(/^pr\s+/i, '')));
+    const canonicalizedHeading = strain && strain.canonical_name.toLowerCase() !== heading.trim().toLowerCase();
     const resolvedAurora = !reviewedIdentity && strain &&
       catalogModel.auroraResinIdentity({...offer, master_strain: strain.canonical_name});
     const title = normalize(offer.product_name);
@@ -338,13 +380,13 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
       ...(reviewedIdentity ? {reviewed_identity: true} : {}),
       ...values({
         retailer: retailer?.name, address: retailer?.address,
-        master_strain: keepReviewedFields ? offer.master_strain : strain?.canonical_name,
+        master_strain: strain?.canonical_name,
         strain_type: reviewedIdentity?.strain_type || (keepReviewedFields && offer.strain_type) || strain?.classification || strain?.indica_sativa,
         brand: isNorthpark ? 'Northpark Cannabis' : displayBrand,
         brand_family: isNorthpark ? 'Northpark Cannabis' : keepReviewedFields ? offer.brand_family : reviewedIdentity && brand ? brand.canonical_name : menuIdentity?.brand || brand?.canonical_name,
         parent_company: reviewedIdentity?.parent_company,
         extract_type: reviewedIdentity?.extract_type || resolvedAurora?.extract_type,
-        menu_strain: resolvedAurora?.strain || menuIdentity?.strain,
+        menu_strain: resolvedAurora?.strain || (menuStrain || canonicalizedHeading ? strain?.canonical_name || menuStrain : undefined),
         product_variant: offer.product_variant || variant,
         menu_brand: isNorthpark ? 'Northpark Cannabis' : (keepReviewedFields && offer.menu_brand) || menuIdentity?.brand || (!keepReviewedFields && brand && normalize(offer.brand) !== normalize(brand.canonical_name)
           ? brand.canonical_name : ''),
