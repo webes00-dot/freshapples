@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { mergeCatalog } from '../../src/live-catalog.js';
+import { reconcileMasterCards } from '../../src/master-cards.js';
 import { filterMarketHistory, publicationRules, publicationState } from '../../src/catalog-publication.js';
 import worker from '../../src/worker.js';
 
@@ -64,6 +65,59 @@ test('restoring one tag does not override another, and the internal scanner reta
   assert.deepEqual(mergeCatalog(snapshot,base).catalog.map(row=>row.id),['a','b','scan-a']);
 });
 
+test('master-card publication uses merged records and sends unmatched listings to reconciliation', () => {
+  const missing = [];
+  const strict = {missing: row => missing.push(row)};
+  const data = mergeCatalog(snapshot, {...base, masterCards: strict});
+  assert.deepEqual(data.catalog.map(row => [
+    row.id, row.retailer_id, row.brand, row.master_strain, row.master_identity,
+  ]), [
+    ['a', 'location-a', 'Named Cultivator', 'Cultivar A', true],
+    ['scan-a', 'location-a', 'Named Cultivator', 'Cultivar A', true],
+  ]);
+  assert.deepEqual(missing.map(row => [row.offer.id, row.strainName, row.brandName]),
+    [['b', 'Cultivar B', 'Visible Grower']]);
+  const reconciled = mergeCatalog(snapshot, {...base,
+    brands: [...base.brands, {canonical_name: 'Visible Grower'}],
+    strains: [...base.strains, {canonical_name: 'Cultivar B'}], masterCards: {}});
+  assert.deepEqual(reconciled.catalog.map(row => row.id), ['a', 'b', 'scan-a']);
+  for (const entity of ['retailers', 'brands', 'strains']) {
+    assert.deepEqual(mergeCatalog(snapshot, {...base, [entity]: [], masterCards: {}}).catalog, []);
+  }
+});
+
+test('scanner reconciliation creates editable rows once and keeps deleted cards suppressed', async () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`
+    CREATE TABLE catalog_entity_deletions(entity_type TEXT, entity_key TEXT COLLATE NOCASE, aliases TEXT);
+    CREATE TABLE strains(canonical_name TEXT UNIQUE COLLATE NOCASE, review_status TEXT, raw_json TEXT);
+    CREATE TABLE brands(canonical_name TEXT UNIQUE COLLATE NOCASE, research_status TEXT, raw_json TEXT);
+    CREATE TABLE review_queue(entity_type TEXT, entity_key TEXT, reason TEXT, payload_json TEXT);
+    INSERT INTO catalog_entity_deletions VALUES ('strain', 'Cultivar B', 'Former Cultivar B');
+  `);
+  const prepare = (sql, params = []) => ({sql, params,
+    bind: (...params) => prepare(sql, params), all: () => ({results: db.prepare(sql).all(...params)})});
+  const batch = async statements => statements.map(({sql, params}) => {
+    if (sql.startsWith('SELECT source_key, license_id')) return {results: base.retailers};
+    for (const table of ['strains', 'brands']) {
+      if (sql.startsWith('SELECT canonical_name, aliases') && sql.includes('FROM ' + table)) {
+        return {results: db.prepare('SELECT * FROM ' + table).all()};
+      }
+    }
+    if (sql.startsWith('INSERT')) return {meta: db.prepare(sql).run(...params)};
+    return {results: []};
+  });
+  const env = {CATALOG_DB: {prepare, batch}, ASSETS: {fetch: async () => Response.json(snapshot)}};
+  const run = async (dryRun = false) => (await reconcileMasterCards(new Request(url), env, {dryRun})).json();
+  assert.equal((await run(true)).created, 0);
+  assert.equal((await run()).created, 3);
+  assert.equal((await run()).created, 0);
+  assert.deepEqual(db.prepare('SELECT canonical_name, review_status FROM strains').all().map(Object.values),
+    [['Cultivar A', 'needs_review']]);
+  assert.deepEqual(db.prepare('SELECT canonical_name FROM brands ORDER BY canonical_name').all().map(Object.values),
+    [['Named Cultivator'], ['Visible Grower']]);
+});
+
 test('linked product IDs and legacy alias candidates are checked before publication', () => {
   const edited={...base,strains:[{canonical_name:'Unrelated Display Name',do_not_publish:1}],
     blockedProducts:[{source_key:'scanner:scan-a'}]};
@@ -104,6 +158,17 @@ test('migration defaults old records to publish, preserves scanner upserts, and 
   assert.throws(()=>db.exec('UPDATE brands SET do_not_publish=2'));
   db.exec('UPDATE brands SET do_not_publish=0 WHERE id=1');
   assert.deepEqual([...Object.values(state())],[2,0]);
+  db.exec(`CREATE TABLE admin_audit_log(id INTEGER PRIMARY KEY, entity_type TEXT,entity_key TEXT,action TEXT,before_json TEXT,after_json TEXT);
+    INSERT INTO admin_audit_log VALUES (1,'strains','2','delete','{"source":{"canonical_name":"Former Name","aliases":"Former Alias"}}',NULL);`);
+  db.exec(readFileSync(new URL('../../migrations/catalog_master_cards.sql',import.meta.url),'utf8'));
+  db.exec("UPDATE brands SET canonical_name='Edited Cultivator' WHERE id=1");
+  db.exec('DELETE FROM brands WHERE id=1');
+  assert.deepEqual([...Object.values(state())],[4,0]);
+  const deleted = db.prepare('SELECT entity_type, entity_key, aliases FROM catalog_entity_deletions ORDER BY entity_type, entity_key').all();
+  assert.deepEqual(deleted.map(Object.values), [
+    ['brand', 'Edited Cultivator', 'Legacy Grower'], ['brand', 'Named Cultivator', null],
+    ['strain', 'Former Name', 'Former Alias'],
+  ]);
 });
 
 test('catalog edge cache keys change immediately when a publication setting changes', async () => {

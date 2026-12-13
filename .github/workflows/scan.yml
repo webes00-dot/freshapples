@@ -82,9 +82,9 @@ jobs:
           else
             python3 collector/publish_offers.py --status-file data/scan-status.json
           fi
-      - name: Create new brand cards and report strain candidates
+      - name: Report retailer menu identity discoveries
         run: |
-          python3 collector/discover_entities.py products --dry-run --publish-brands \
+          python3 collector/discover_entities.py products --dry-run \
             --output "$RUNNER_TEMP/product-discoveries.json"
       - name: Save entity discovery report
         if: always()

@@ -2,6 +2,7 @@ import { ingestScannerOffers, scannerRun } from './scanner-ingest.js';
 import { publishScanStatus, publishedScanStatus } from './scan-status.js';
 import { scannerEntities } from './scanner-entities.js';
 import { liveCatalog } from './live-catalog.js';
+import { reconcileMasterCards } from './master-cards.js';
 import { loadPublicationRules, publicationAsset, publicationState } from './catalog-publication.js';
 import { retireScannerLinks } from './scanner-retired-links.js';
 import { onRequestPost, onRequestGet } from '../functions/api/feedback.js';
@@ -27,7 +28,8 @@ async function cachedLiveCatalog(request, env, ctx) {
     console.error('Link retirement state unavailable', error);
     return new Response('Catalog temporarily unavailable', {status: 503});
   }
-  const cacheKey = new Request(url.origin + url.pathname + '?edge-catalog-v26&links=' + revision + '&publication=' + publicationRevision);
+  const cacheKey = new Request(url.origin + url.pathname + '?edge-catalog-v26&links=' + revision
+    + '&publication=' + publicationRevision + '&master=' + (env.MASTER_CARDS === 'enabled'));
   const cache = caches.default;
   try {
     const cached = await cache.match(cacheKey);
@@ -83,6 +85,16 @@ export default {
     }
     if (url.pathname === '/api/internal/scanner-offers') {
       const statusAction = request.headers.get('X-MNtrees-Scan-Status');
+      if (statusAction === 'master-cards' || statusAction === 'master-cards-preview') {
+        if (request.method !== 'POST') return new Response('Method not allowed', {status: 405});
+        if (!await scannerRun(request)) return new Response('Unauthorized scanner workflow', {status: 401});
+        try {
+          return await reconcileMasterCards(request, env, {dryRun: statusAction === 'master-cards-preview'});
+        } catch (error) {
+          console.error('Master-card reconciliation failed', error);
+          return new Response('Master cards temporarily unavailable', {status: 503});
+        }
+      }
       if (statusAction === 'links' || statusAction === 'public-ids') {
         if (request.method !== 'POST') return new Response('Method not allowed', {status: 405});
         if (!await scannerRun(request)) return new Response('Unauthorized scanner workflow', {status: 401});

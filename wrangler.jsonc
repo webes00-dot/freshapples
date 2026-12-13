@@ -3,6 +3,7 @@
   "name": "mntrees",
   "main": "src/worker.js",
   "compatibility_date": "2026-11-18",
+  "vars": {"MASTER_CARDS": "prepare"},
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
@@ -27,6 +28,7 @@
   "env": {
     "preview": {
       "name": "mntrees-recovery-preview",
+      "vars": {"MASTER_CARDS": "enabled"},
       "d1_databases": [
         {
           "binding": "REVIEWS_DB",

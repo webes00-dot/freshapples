@@ -180,7 +180,7 @@ function listingKey(offer) {
 }
 
 export function mergeCatalog(snapshot, {retailers, brands, strains, offers, retiredLinks = [],
-  redirects, entityAliases = [], blockedProducts, includeUnpublished = false}) {
+  redirects = [], entityAliases = [], blockedProducts, includeUnpublished = false, masterCards}) {
   const publication = publicationRules(includeUnpublished ? {} : {
     retailers, brands, strains, redirects, entityAliases, blockedProducts,
     legacyRetailers: snapshot.retailers, legacyBrands: snapshot.brands,
@@ -198,10 +198,21 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
   for (const row of retailers) {
     for (const key of [row.source_key, row.license_id].filter(Boolean)) retailerRows.set(key, row);
   }
+  const retailersById = new Map(retailers.map(row => [row.id, row]));
+  for (const redirect of redirects) {
+    const row = retailersById.get(redirect.retailer_id);
+    if (row) retailerRows.set(redirect.source_key, row);
+  }
+  const retailerAddresses = new Map();
+  for (const row of retailers) {
+    const key = normalize(row.address);
+    if (key) retailerAddresses.set(key, retailerAddresses.has(key) ? null : row);
+  }
+  const findRetailer = (id, address) => retailerRows.get(id) || retailerAddresses.get(normalize(address));
   const retailerEntries = new Map(snapshot.retailers.map(row => [row.license_id || row.id, row]));
   const catalogRetailers = new Map();
   for (const [key, current] of retailerEntries) {
-    const row = retailerRows.get(key);
+    const row = retailerRows.get(key) || (masterCards && findRetailer(key, current.address));
     catalogRetailers.set(key, row ? {
       ...current,
       ...values({
@@ -226,9 +237,13 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
   }
 
   const catalogBrands = new Map(snapshot.brands.map(brand => [normalize(brand.name), brand]));
+  const legacyBrandName = directoryIndex(snapshot.brands, 'name');
   const brandTags = new Map((snapshot.business_tags?.brands || []).map(tag => [normalize(tag.name), tag]));
-  const findLiveBrand = directoryIndex(brands.filter(row =>
+  const findLiveBrandName = directoryIndex(brands.filter(row =>
     row.research_status !== 'scanner_hold' || row.do_not_publish === 1), 'canonical_name');
+  const brandRedirects = new Map(entityAliases.filter(row => row.entity_type === 'brand')
+    .map(row => [normalize(row.observed_name), row.canonical_name]));
+  const findLiveBrand = name => findLiveBrandName(brandRedirects.get(normalize(name))) || findLiveBrandName(name);
   const legacyByBrand = new Map();
   const legacyAliases = new Map();
   for (const [key, legacy] of catalogBrands) {
@@ -286,6 +301,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
   }
 
   const matchableStrains = strains.filter(row => row.review_status !== 'scanner_hold' || row.do_not_publish === 1);
+  const masterStrainRows = new Set(matchableStrains);
   const findStrain = strainDirectory(matchableStrains, entityAliases);
   const strainKeys = new Map();
   const publicStrains = Object.keys(snapshot.strain_profile_references || {}).map(canonical_name => ({canonical_name}));
@@ -484,15 +500,50 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
   }
   // The historical and scanner records can disagree about the brand of the
   // same product page. A rejected copy must not expose its alternate record.
-  const publicCatalog = withheldPages.size ? catalog.filter(row =>
+  const eligibleCatalog = withheldPages.size ? catalog.filter(row =>
     !productPage(row) || !withheldPages.has(listingKey(row))) : catalog;
-  const publicRetailers = [...catalogRetailers.values()].filter(row => !retailerHidden(row)).map(withRetailerClosure);
+  const publicCatalog = !masterCards ? eligibleCatalog : eligibleCatalog.flatMap(offer => {
+    const retailer = findRetailer(offer.retailer_id, offer.address);
+    const [heading] = catalogModel.groupOffers([offer]);
+    const display = heading?.offers[0];
+    const strainName = display?.displayStrain;
+    const displayBrand = display?.displayBrand || catalogModel.enriched(offer).displayBrand;
+    const brandName = legacyBrandName(displayBrand)?.name || displayBrand;
+    const strain = findStrain(strainName);
+    const brand = findBrand(brandName);
+    const linkedStrain = masterStrainRows.has(strain) ? strain : null;
+    if (!retailer || !linkedStrain || !brand) {
+      masterCards.missing?.({
+        offer, retailer, strain: linkedStrain, brand,
+        strainName, brandName: brandName === 'Brand not confirmed' ? '' : brandName,
+      });
+      return [];
+    }
+    if (retailer.do_not_publish || linkedStrain.do_not_publish || brand.do_not_publish) return [];
+    return [{
+      ...offer, retailer_id: retailer.license_id || retailer.source_key, retailer: retailer.display_name,
+      master_strain: linkedStrain.canonical_name, menu_strain: linkedStrain.canonical_name,
+      brand: brand.canonical_name, menu_brand: brand.canonical_name, brand_family: brand.canonical_name,
+      master_identity: true,
+    }];
+  });
+  const seenRetailers = new Set();
+  const publicRetailers = [...catalogRetailers.values()].flatMap(row => {
+    if (retailerHidden(row)) return [];
+    if (!masterCards) return [withRetailerClosure(row)];
+    const master = findRetailer(row.license_id || row.id, row.address);
+    const key = master?.license_id || master?.source_key;
+    if (!key || seenRetailers.has(key) || master.do_not_publish) return [];
+    seenRetailers.add(key);
+    return [withRetailerClosure({...row, id: key, license_id: master.license_id})];
+  });
   const filterStrains = entries => Object.fromEntries(Object.entries(entries || {})
     .filter(([name]) => !publication.strainHidden(name)));
   const publicGenetics = [...genetics.values()].flat().filter(row => !publication.strainHidden(row.strain));
   return {
     ...snapshot, catalog: publicCatalog, retailers: publicRetailers,
-    brands: [...catalogBrands.values()].filter(row => !publication.brandHidden(row.name)),
+    brands: [...catalogBrands.values()].filter(row => !publication.brandHidden(row.name)
+      && (!masterCards || findBrand(row.name)?.canonical_name === row.name)),
     business_tags: {
       ...snapshot.business_tags,
       brands: [...brandTags.values()].filter(row => !publication.brandHidden(row.name)),
@@ -505,7 +556,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
     ...(publication.active && snapshot.rcwm_strains && {
       rcwm_strains: {...snapshot.rcwm_strains, strains: filterStrains(snapshot.rcwm_strains.strains)},
     }),
-    ...(publication.active && snapshot.manifest && {
+    ...((publication.active || masterCards) && snapshot.manifest && {
       manifest: {...snapshot.manifest, listings: publicCatalog.length,
         retailers: new Set(publicCatalog.map(row => row.retailer_id || row.retailer)).size,
         retailer_directory_locations: publicRetailers.length,
@@ -515,7 +566,8 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
   };
 }
 
-export async function liveCatalog(request, env, {includeUnpublished = false, revision = 0} = {}) {
+export async function liveCatalog(request, env, {includeUnpublished = false, revision = 0,
+  masterCards = env.MASTER_CARDS === 'enabled', missing} = {}) {
   const url = new URL(request.url);
   const baselineUrl = new URL('/data/site-data.json', url);
   const response = await env.ASSETS.fetch(new Request(baselineUrl));
@@ -529,15 +581,25 @@ export async function liveCatalog(request, env, {includeUnpublished = false, rev
     "SELECT url_key FROM scanner_retired_links",
     ...publicationQueries,
   ];
+  if (masterCards && !includeUnpublished) queries.push(`
+    SELECT 'strain' AS entity_type, n.old_name AS observed_name, s.canonical_name
+    FROM catalog_entity_renames n JOIN strains s ON s.id = n.record_id WHERE n.entity_type = 'strain'
+    UNION ALL
+    SELECT 'brand', n.old_name, b.canonical_name
+    FROM catalog_entity_renames n JOIN brands b ON b.id = n.record_id WHERE n.entity_type = 'brand'
+  `);
   try {
     const [snapshot, results] = await Promise.all([
       response.json(),
       env.CATALOG_DB.batch(queries.map(sql => env.CATALOG_DB.prepare(sql))),
     ]);
-    const [retailers, brands, strains, offers, retiredLinks, redirects, entityAliases, blockedProducts] =
+    const [retailers, brands, strains, offers, retiredLinks, redirects, entityAliases, blockedProducts, renames = []] =
       results.map(result => result.results);
     const data = mergeCatalog(snapshot, {retailers, brands, strains, offers, retiredLinks,
-      redirects, entityAliases, blockedProducts, includeUnpublished});
+      redirects, entityAliases: [...entityAliases, ...renames.filter(rename => !entityAliases.some(alias =>
+        alias.entity_type === rename.entity_type && normalize(alias.observed_name) === normalize(rename.observed_name)
+      ))], blockedProducts, includeUnpublished,
+      masterCards: !includeUnpublished && masterCards ? {missing} : undefined});
     if (url.pathname === '/data/published-strains.json') {
       const listings = data.catalog.filter(offer => offer.retailer && offer.strain
         && Number.isFinite(Number(offer.price)) && Number(offer.price) > 0);

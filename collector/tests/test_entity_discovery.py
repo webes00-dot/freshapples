@@ -102,6 +102,7 @@ class EntityDiscoveryTests(unittest.TestCase):
         db.executescript("""
           CREATE TABLE brands (canonical_name TEXT COLLATE NOCASE UNIQUE, research_status TEXT, raw_json TEXT, aliases TEXT);
           CREATE TABLE entity_aliases (entity_type TEXT, observed_name TEXT, canonical_name TEXT, action TEXT);
+          CREATE TABLE catalog_entity_deletions (entity_type TEXT, entity_key TEXT COLLATE NOCASE);
           CREATE TABLE scanner_offers (source_url TEXT, public_json TEXT);
         """)
         indexes = {"brand": Names([], []), "strain": Names([], [])}
@@ -163,6 +164,7 @@ class EntityDiscoveryTests(unittest.TestCase):
           CREATE TABLE retailers (source_key TEXT UNIQUE, display_name TEXT, license_id TEXT,
                                   address TEXT, menu_url TEXT, website_url TEXT, raw_json TEXT);
           CREATE TABLE entity_aliases (entity_type TEXT, observed_name TEXT, canonical_name TEXT, action TEXT);
+          CREATE TABLE catalog_entity_deletions (entity_type TEXT, entity_key TEXT COLLATE NOCASE);
         """)
         sql = OPERATIONS["publish_observed_retailer"]["sql"]
         original = ("MICRO-L25-000001-01-AUR", "Example Retailer", "100 Main St, Example, MN 55000",

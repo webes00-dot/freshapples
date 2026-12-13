@@ -155,6 +155,11 @@ def main():
     if rows and unmapped == len(rows):
         raise RuntimeError("No scanned listings matched a retailer in the catalog database.")
 
+    request = urllib.request.Request(ENDPOINT, data=b"{}", headers={
+        **headers, "X-MNtrees-Scan-Status": "master-cards",
+    })
+    print(json.dumps({"master_cards": request_json(request, attempts=18, retry_statuses=(400, 404, 405, 429, 502, 503))}))
+
     if args.status_file:
         report = {
             "checked_at": scan["checked_at"],

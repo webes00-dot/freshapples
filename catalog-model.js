@@ -763,6 +763,7 @@ function canonicalListingHeading(value, form){
 }
 function enriched(o){
  const offer=baseEnriched(o);
+ if(o.master_identity)return {...offer,displayStrain:o.master_strain,displayBrand:o.brand};
  const aurora=auroraResinIdentity(o,offer.displayType);
  return aurora ? {...offer,displayStrain:aurora.strain,extract_type:aurora.extract_type}
   : {...offer,displayStrain:canonicalListingHeading(offer.displayStrain,offer.displayType)};
@@ -1095,6 +1096,10 @@ function groupOffers(input){
   // Any Rewind prefix not matched to an approved cultivar stays out of the
   // shopper strain cards pending master/source reconciliation.
   if(/^rewind\b/i.test(o.displayStrain))continue;
+  if(original.master_identity){
+    o.displayStrain=original.master_strain;
+    o.displayBrand=original.brand;
+  }
   const key=simplify(o.displayStrain);
   if(!byKey.has(key))byKey.set(key,{strain:o.displayStrain,type:o.displayType,brand:o.displayBrand,offers:[]});
   const offers=byKey.get(key).offers;
