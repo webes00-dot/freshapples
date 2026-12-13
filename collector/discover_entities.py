@@ -313,6 +313,10 @@ def strain_name(title, brand, category=""):
     for field in fields:
         field = STRAIN_TYPE_SUFFIX.sub("", field.strip())
         field = TITLE_RULES["potency"].sub("", field)
+        if is_preroll:
+            field = TITLE_RULES["prerollParentheticalPack"].sub("", field).strip()
+            if brand_key in {"trailhead", "trailheadcannabis", "trailheadcannabisco", "trailheadcannabiscompany", "trailheadfarms"}:
+                field = TITLE_RULES["trailheadPrerollLine"].sub("", field).strip()
         field = TITLE_RULES["packSuffix"].sub("", field).strip()
         field = PACKAGE_SUFFIX.sub("", field).strip(" -–—,")
         if category == "flower":

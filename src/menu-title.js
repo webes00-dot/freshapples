@@ -37,6 +37,8 @@ const packaging = new RegExp(titleRules.packaging, 'i');
 const stickLine = new RegExp(titleRules.stickLine, 'i');
 const prerollLine = new RegExp(titleRules.prerollLine, 'i');
 const prerollSuffix = new RegExp('(?:^|[\\s–—-]+)' + titleRules.prerollLine + '$', 'i');
+const prerollParentheticalPack = new RegExp(titleRules.prerollParentheticalPack, 'i');
+const trailheadPrerollLine = new RegExp(titleRules.trailheadPrerollLine, 'i');
 const packSuffix = new RegExp(titleRules.packSuffix, 'i');
 const fieldSeparator = new RegExp(titleRules.fieldSeparator, 'i');
 const flowerSize = new RegExp(titleRules.flowerSize, 'i');
@@ -136,6 +138,14 @@ function dropObservedPrefix(text, label) {
   return text;
 }
 
+export function prerollPackageHeading(value, brand) {
+  let heading = String(value ?? '').trim().replace(prerollParentheticalPack, '').trim();
+  if (catalogModel.canonicalBrand(brand) === 'Trailhead Cannabis') {
+    heading = heading.replace(trailheadPrerollLine, '').trim();
+  }
+  return heading;
+}
+
 function readTitle(offer, index, findStrain) {
   const {names} = index;
   const raw = String(offer.product_name || offer.raw_scanned_product_name || offer.strain || '').trim();
@@ -201,6 +211,7 @@ function readTitle(offer, index, findStrain) {
     }
     if (isPreroll) {
       field = field.replace(prerollFormSuffix, '').trim();
+      field = prerollPackageHeading(field, brand || offer.brand);
       if (field !== old && (!field || prerollPackage(field))) {
         changed = true;
         continue;
@@ -249,7 +260,8 @@ export function menuIdentityResolver(directory, findStrain, existingIdentity, fi
     if (offer.reviewed_identity || offer.product_family_decision === 'owner_confirmed_exact_listing') return null;
     const category = normalize(offer.category);
     const isPreroll = catalogModel.typeOf(offer) === 'Preroll';
-    const titleMetadata = (value = '') => potencyAndType.test(isPreroll ? value.replace(prerollFormSuffix, '') : value)
+    const titleMetadata = (value = '') => (isPreroll && prerollPackageHeading(value, offer.brand) !== String(value ?? '').trim())
+      || potencyAndType.test(isPreroll ? value.replace(prerollFormSuffix, '') : value)
       || (isPreroll && (totalPack.test(value) || prerollPackPrefix.test(value) || packOnly(value)))
       || catalogModel.canonicalListingHeading(value, isPreroll ? 'Preroll' : undefined) !== String(value ?? '').trim();
     if (offer.brand && offer.product_name === offer.strain && offer.strain === offer.master_strain
