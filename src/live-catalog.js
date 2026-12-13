@@ -91,12 +91,22 @@ function directoryIndex(rows, nameField) {
 function urlIdentity(value) {
   if (!httpUrl(value)) return '';
   const url = new URL(value);
-  return url.host.toLowerCase() + url.pathname.replace(/\/$/, '');
+  const path = url.host.toLowerCase() + url.pathname.replace(/\/$/, '');
+  const leaflyProduct = path.match(/^(?:www\.)?leafly\.com(\/dispensary-info\/[^/]+\/p\/\d+)(?:\/|$)/i);
+  const variant = url.searchParams.get('variant');
+  if (leaflyProduct && variant && /^\d+$/.test(variant)) {
+    const key = 'leafly.com' + leaflyProduct[1].toLowerCase() + '?variant=' + variant;
+    if (Object.hasOwn(reviewedMenuIdentities, key)) return key;
+  }
+  return path;
 }
+
+const reviewedLeaflyProduct = url => url.startsWith('leafly.com/') && Object.hasOwn(reviewedMenuIdentities, url);
 
 const categoryOfferIds = new Set(reviewedCategoryOffers.map(row => row.offerId));
 const categorySourceProducts = new Set(reviewedCategoryOffers.map(row => row.retailerId + '|' + row.sourceProductId));
 function productPage(offer, url = urlIdentity(offer.url)) {
+  if (reviewedLeaflyProduct(url)) return true;
   if (!/\/(products?\/|pdp\/)/i.test(url) || categoryOfferIds.has(offer.id)) return false;
   return ![offer.source_product_id, offer.source_id].some(id => id &&
     categorySourceProducts.has(offer.retailer_id + '|' + id));
@@ -105,7 +115,9 @@ const hasReviewedIdentity = offer => offer.reviewed_identity === true || offer.r
 const reviewed = offer => hasReviewedIdentity(offer) || offer.product_family_decision === 'owner_confirmed_exact_listing';
 
 function reviewedMenuIdentity(url) {
-  const match = urlIdentity(url).match(/^([^/]+)\/(?:rec|med)\/[^/]+\/pdp\/[^/]+\/v\/([^/]+)$/i);
+  const identity = urlIdentity(url);
+  if (reviewedLeaflyProduct(identity)) return reviewedMenuIdentities[identity];
+  const match = identity.match(/^([^/]+)\/(?:rec|med)\/[^/]+\/pdp\/[^/]+\/v\/([^/]+)$/i);
   return match && reviewedMenuIdentities[`${match[1]}/${match[2]}`];
 }
 

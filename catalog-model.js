@@ -733,6 +733,7 @@ function canonicalListingHeading(value){
   .replace(/\s+pre[- ]?rolls?[- ](?:ix|x)$/i,"").replace(badderHeadingPrefix,"").trim();
  if(/^(?:gg\s*#?\s*4|gorilla\s+glue(?:\s*#?\s*4)?)$/i.test(name))return "Gorilla Glue #4";
  if(/^orangade$/i.test(name))return "Orangeade";
+ if(/^apex\s+oranges?$/i.test(name))return "Apex Orange";
  if(hardwareHeading.test(name))return "Strain not specified";
  return reviewedGranddaddy(name)||name;
 }

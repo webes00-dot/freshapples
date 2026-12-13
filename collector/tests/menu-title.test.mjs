@@ -325,3 +325,44 @@ test('a weighted badder descriptor does not become the strain heading', () => {
   assert.equal(model.canonicalListingHeading('- 1g Live Badder - Buttery Tartz'), 'Buttery Tartz');
   assert.equal(model.canonicalListingHeading('Buttery Tartz'), 'Buttery Tartz');
 });
+
+test('Munch Cap Junky uses the confirmed RCWM brand across snapshot and scanner', () => {
+  const url = 'https://www.leafly.com/dispensary-info/munch-cannabis-co/p/652646620/cap-junky-1-gram-pre-roll?variant=3509068411';
+  const archived = {
+    id: 'auto-2da0ee0c13beea46bd', retailer_id: 'munch', retailer: 'Munch Cannabis Co',
+    product_name: 'Cap Junky', strain: 'Cap Junky', master_strain: 'Cap Junky', brand: '',
+    category: 'Preroll', package_g: 1, price: 14, url, reviewed_identity: true,
+    checked_at: '2026-11-20T15:02:42Z',
+  };
+  const observed = {
+    id: 'rescanned', store_id: 'munch', retailer: archived.retailer, product_name: archived.product_name,
+    strain: archived.strain, brand: 'Weed', category: archived.category, package_g: 1,
+  };
+  const source_url = url.replace('www.leafly.com', 'leafly.com').replace('cap-junky-1-gram-pre-roll', 'renamed');
+  const {catalog} = mergeCatalog({
+    brands: [], retailers: [], catalog: [
+      archived, {...archived, id: 'different-variant', url: url.replace('3509068411', '999')},
+    ],
+  }, {retailers: [], brands: [], strains: [], offers: [{
+    source_url, observed_at: '2026-12-13T15:00:00Z', price_cents: 1500, public_json: JSON.stringify(observed),
+  }]});
+  assert.deepEqual(catalog.map(({id, brand, price}) => [id, brand, price]), [
+    [archived.id, 'Redwood County Weed Management', 15], ['different-variant', '', 14],
+  ]);
+  assert.equal(model.enriched(catalog[0]).displayBrand, 'Redwood County Weed Management');
+  assert.equal(model.enriched(catalog[0]).displayType, 'Preroll');
+  assert.equal(catalog[0].package_g, 1);
+});
+
+test('Apex Oranges joins the Apex Orange strain card with its original offers', () => {
+  const current = {id: 'current', strain: 'Apex Orange', master_strain: 'Apex Orange',
+    product_name: 'Apex Orange', retailer_id: 'first', retailer: 'First Store', category: 'Flower', brand: 'RYTHM',
+    package_g: 7, price: 52, url: 'https://example.com/products/apex-orange'};
+  const historical = {id: 'historical', strain: 'Apex Oranges', product_name: 'Apex Oranges',
+    reviewed_identity: true, retailer_id: 'second', retailer: 'Second Store', category: 'Flower',
+    brand: 'RYTHM', package_g: 3.5, price: 38, url: 'https://example.org/products/apex-orange'};
+  assert.equal(model.enriched(historical).displayStrain, 'Apex Orange');
+  const groups = model.groupOffers([current, historical]);
+  assert.deepEqual(groups.map(group => group.strain), ['Apex Orange']);
+  assert.deepEqual(groups[0].offers.map(offer => offer.id).sort(), ['current', 'historical']);
+});
