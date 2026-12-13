@@ -324,6 +324,8 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
     const displayBrand = keepReviewedFields ? offer.brand : menuIdentity?.brand || brand?.canonical_name || offer.brand;
     const isNorthpark = catalogModel.canonicalBrand(displayBrand) === 'Northpark Cannabis';
     const strain = findStrain(menuIdentity?.strain || offer.master_strain || offer.strain);
+    const resolvedAurora = !reviewedIdentity && strain &&
+      catalogModel.auroraResinIdentity({...offer, master_strain: strain.canonical_name});
     const title = normalize(offer.product_name);
     const variant = /\bdeli style flower\b/.test(title) && catalogModel.typeOf(offer) === 'Flower' ? 'Deli Style'
       : /\blive rosin\b/.test(title) && catalogModel.typeOf(offer) === 'Concentrates' ? 'Live Rosin' : '';
@@ -341,8 +343,8 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
         brand: isNorthpark ? 'Northpark Cannabis' : displayBrand,
         brand_family: isNorthpark ? 'Northpark Cannabis' : keepReviewedFields ? offer.brand_family : reviewedIdentity && brand ? brand.canonical_name : menuIdentity?.brand || brand?.canonical_name,
         parent_company: reviewedIdentity?.parent_company,
-        extract_type: reviewedIdentity?.extract_type,
-        menu_strain: menuIdentity?.strain,
+        extract_type: reviewedIdentity?.extract_type || resolvedAurora?.extract_type,
+        menu_strain: resolvedAurora?.strain || menuIdentity?.strain,
         product_variant: offer.product_variant || variant,
         menu_brand: isNorthpark ? 'Northpark Cannabis' : (keepReviewedFields && offer.menu_brand) || menuIdentity?.brand || (!keepReviewedFields && brand && normalize(offer.brand) !== normalize(brand.canonical_name)
           ? brand.canonical_name : ''),

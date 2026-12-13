@@ -412,8 +412,12 @@ test('D’Ope Aurora blend names share one resin card without merging other prod
   assert.deepEqual([...new Set(aurora.offers.map(row => model.extractTypeOf(row).category))], ['Resin']);
   assert.equal(model.auroraResinIdentity(other), null);
 
-  const published = mergeCatalog({catalog: rows, retailers: [], brands: []},
-    {retailers: [], brands: [], strains: [], offers: []}).catalog;
-  assert.equal(published.length, 4);
+  const sourceBlend = 'Cereal Milk x Purple Octane x GMO Rootbeer x Special Kush';
+  const legacy = {...base, id: 'legacy-blend', strain: sourceBlend,
+    product_name: `D’Ope ${sourceBlend} #1 1g Live Resin`, retailer: 'Aurora Cannabis'};
+  const published = mergeCatalog({catalog: [...rows, legacy], retailers: [], brands: []}, {
+    retailers: [], brands: [], offers: [], strains: [{canonical_name: 'Aurora Mix', aliases: sourceBlend}],
+  }).catalog;
+  assert.equal(published.length, 5);
   assert.ok(published.every(row => row.menu_strain === 'Aurora Mix' && row.extract_type === 'Resin'));
 });
