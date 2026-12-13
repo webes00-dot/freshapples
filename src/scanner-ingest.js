@@ -1,5 +1,5 @@
 import { retailerClosure } from './retailer-closures.js';
-import { offerQuality } from './offer-quality.js';
+import { isEdibleOffer, offerQuality } from './offer-quality.js';
 
 const KNOWN_RETAILER = `EXISTS (
     SELECT 1 FROM retailers r
@@ -174,7 +174,8 @@ export async function ingestScannerOffers(request, db) {
     return new Response('Invalid scan batch', {status: 400});
   }
   const active = rows.filter(row => !retailerClosure(row));
-  const {accepted, held} = assessScannerRows(active);
+  const strainOffers = active.filter(row => !isEdibleOffer(row));
+  const {accepted, held} = assessScannerRows(strainOffers);
   const batch = JSON.stringify(accepted);
   const [offers, observations, unmapped, additions] = await db.batch([
     db.prepare(UPSERT).bind(batch),
@@ -188,6 +189,7 @@ export async function ingestScannerOffers(request, db) {
     listings_added: additions.results[0].count,
     quarantined_listings: held.length,
     closed_listings_skipped: rows.length - active.length,
+    edible_listings_skipped: active.length - strainOffers.length,
     price_observations: observations.meta.changes,
     unmapped_listings: unmapped.results[0].count,
   });

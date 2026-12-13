@@ -56,6 +56,25 @@ export function observedCategory(offer) {
   return /\b(flower|buds?)\b/.test(title) ? 'Flower' : '';
 }
 
+const edible = /\b(?:edibles?|gumm(?:y|ies)|chocolates?|beverages?|drinks?|soft chews?|cookies?|brownies?)\b/i;
+const edibleMenuCategory = /^(?:(?:low-potency|thc|hemp|infused)-)*(?:edibles?|gummies|beverages?|chocolate|drinks?)$/i;
+
+export function isEdibleOffer(offer) {
+  if ([offer.category, offer.source_category, offer.product_form].some(value =>
+    edible.test(String(value ?? '').replace(/[-_]/g, ' ')))) return true;
+  const title = [offer.product_name, offer.raw_scanned_product_name, offer.raw_source?.title].join(' ');
+  if (edible.test(title) && /\d+(?:\.\d+)?\s*mg\b/i.test(title)) return true;
+  return [offer.url, offer.source_category_url].some(value => {
+    try {
+      const segments = new URL(value).pathname.split('/').filter(Boolean);
+      const boundary = segments.findIndex(part => /^(?:pdp|product|products)$/i.test(part));
+      return (boundary === -1 ? segments : segments.slice(0, boundary)).some(part => edibleMenuCategory.test(part));
+    } catch {
+      return false;
+    }
+  });
+}
+
 function categoryKey(value) {
   const name = String(value ?? '').toLowerCase().replace(/[^a-z]/g, '');
   if (['flower','infusedflower','deliflower','delistyleflower'].includes(name)) return 'flower';

@@ -7,7 +7,9 @@ import { flowerShopHeading, flowerShopRetailer, menuIdentityResolver } from './m
 import menuStrainAliases from './menu-strain-aliases.json' with { type: 'json' };
 import { retailerClosure, withRetailerClosure } from './retailer-closures.js';
 import { isExcludedOffer } from './offer-exclusions.js';
-import { observedCategory, offerQuality } from './offer-quality.js';
+import { isEdibleOffer, observedCategory, offerQuality } from './offer-quality.js';
+import legacyRetailerLinks from '../config/legacy-retailer-links.json' with { type: 'json' };
+import reviewedOfferBrands from '../config/reviewed-offer-brands.json' with { type: 'json' };
 import cultivarSourceRules from '../config/cultivar-source-rules.json' with { type: 'json' };
 import reviewedCategoryOffers from '../config/reviewed-category-offers.json' with { type: 'json' };
 
@@ -205,6 +207,18 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
     const row = retailersById.get(redirect.retailer_id);
     if (row) retailerRows.set(redirect.source_key, row);
   }
+  const legacyRetailerSources = new Map();
+  for (const {retailerId, legacyId, legacyName, source} of legacyRetailerLinks) {
+    const row = retailerRows.get(retailerId);
+    if (!row) continue;
+    if (legacyId && !retailerRows.has(legacyId)) retailerRows.set(legacyId, row);
+    if (legacyName && source) legacyRetailerSources.set(normalize(legacyName) + '|' + urlIdentity(source), row);
+  }
+  function attachRetailer(offer) {
+    const row = retailerRows.get(offer.retailer_id)
+      || legacyRetailerSources.get(normalize(offer.retailer) + '|' + urlIdentity(offer.url));
+    return row ? {...offer, retailer_id: row.license_id || row.source_key} : offer;
+  }
   const retailerAddresses = new Map();
   for (const row of retailers) {
     const key = normalize(row.address);
@@ -393,7 +407,10 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
       || offer.retailer_id === 'RESEARCH-PRICED-128';
     const menuTitle = isFlowerShop ? flowerShopHeading(offer.product_name, form === 'Preroll') : offer.product_name;
     const menuIdentity = reviewedIdentity || readMenuIdentity({...offer, product_name: menuTitle});
-    const displayBrand = keepReviewedFields ? offer.brand : menuIdentity?.brand || brand?.canonical_name || offer.brand;
+    const brandCorrection = Object.hasOwn(reviewedOfferBrands, offer.id) ? reviewedOfferBrands[offer.id] : null;
+    const confirmedBrand = !keepReviewedFields && !reviewedIdentity && brandCorrection && brandCorrection.productName === offer.product_name
+      ? findBrand(brandCorrection.brand)?.canonical_name || brandCorrection.brand : '';
+    const displayBrand = keepReviewedFields ? offer.brand : confirmedBrand || menuIdentity?.brand || brand?.canonical_name || offer.brand;
     const isNorthpark = catalogModel.canonicalBrand(displayBrand) === 'Northpark Cannabis';
     const menuStrain = menuIdentity?.strain || offer.menu_strain;
     const declaredStrain = menuStrain || offer.master_strain;
@@ -420,12 +437,12 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
         master_strain: strain?.canonical_name,
         strain_type: reviewedIdentity?.strain_type || (keepReviewedFields && offer.strain_type) || strain?.classification || strain?.indica_sativa,
         brand: isNorthpark ? 'Northpark Cannabis' : displayBrand,
-        brand_family: isNorthpark ? 'Northpark Cannabis' : keepReviewedFields ? offer.brand_family : reviewedIdentity && brand ? brand.canonical_name : menuIdentity?.brand || brand?.canonical_name,
+        brand_family: isNorthpark ? 'Northpark Cannabis' : keepReviewedFields ? offer.brand_family : reviewedIdentity && brand ? brand.canonical_name : confirmedBrand || menuIdentity?.brand || brand?.canonical_name,
         parent_company: reviewedIdentity?.parent_company,
         extract_type: reviewedIdentity?.extract_type || resolvedAurora?.extract_type,
         menu_strain: resolvedAurora?.strain || (menuStrain || canonicalizedHeading ? strain?.canonical_name || menuStrain || heading : undefined),
         product_variant: offer.product_variant || variant,
-        menu_brand: isNorthpark ? 'Northpark Cannabis' : (keepReviewedFields && offer.menu_brand) || menuIdentity?.brand || (!keepReviewedFields && brand && normalize(offer.brand) !== normalize(brand.canonical_name)
+        menu_brand: isNorthpark ? 'Northpark Cannabis' : (keepReviewedFields && offer.menu_brand) || confirmedBrand || menuIdentity?.brand || (!keepReviewedFields && brand && normalize(offer.brand) !== normalize(brand.canonical_name)
           ? brand.canonical_name : ''),
       }),
     };
@@ -447,8 +464,9 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
     return reasons.length ? null : grams === null ? offer : {...offer, package_g: grams};
   }
   for (const archived of snapshot.catalog) {
-    const entry = {...archived, ...reviewedRetailerFields(archived.url)};
-    if (isExcludedOffer(entry) || retired.has(catalogLinkKey(entry.url)) || retailerClosure(entry) || catalogModel.isTincture(entry)) continue;
+    const entry = attachRetailer({...archived, ...reviewedRetailerFields(archived.url)});
+    if (isExcludedOffer(archived) || isExcludedOffer(entry) || retired.has(catalogLinkKey(entry.url))
+      || retailerClosure(archived) || retailerClosure(entry) || catalogModel.isTincture(entry) || isEdibleOffer(entry)) continue;
     const enriched = enrich(entry);
     const offer = validated(enriched, entry.raw_source);
     if (withheld(entry, offer || enriched) || !offer) continue;
@@ -470,7 +488,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
       store_id: location.retailer_id || offer.store_id,
       retailer_key: location.retailer_id || row.retailer_key,
     };
-    if (isExcludedOffer(source) || retired.has(catalogLinkKey(row.source_url)) ||
+    if (isExcludedOffer(source) || isEdibleOffer(source) || retired.has(catalogLinkKey(row.source_url)) ||
         retailerClosure(source) || catalogModel.isTincture(offer)) continue;
     const enriched = enrich({
       id: offer.id, retailer_id: offer.store_id, retailer: offer.retailer,
