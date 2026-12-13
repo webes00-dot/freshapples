@@ -13,6 +13,7 @@ CATEGORIES = {
     "Flower": ("flower", "Flower"),
     "Pre-Rolls": ("pre-rolls", "Preroll"),
     "Vaporizers": ("vaporizers", "Vape"),
+    "Concentrate": ("concentrates", "Concentrates"),
     "Concentrates": ("concentrates", "Concentrates"),
 }
 
