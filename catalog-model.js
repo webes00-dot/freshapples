@@ -4,6 +4,7 @@
 const simplify=s=>String(s||"").normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
 const CATEGORY={flower:"Flower",preroll:"Preroll",concentrate:"Concentrates"};
 const numeric=n=>Number.isFinite(Number(n))&&Number(n)>0?Number(n):null;
+const prerollPrefix=/^pr(?:[\s:–—-]+)(?=\S)/i;
 const prerollForm=/\b(?:pre ?rolls?|joints?|blunts?|hash holes?)\b/;
 const cartForm=/\b(?:cartridges?|carts?)\b/;
 const penForm=/\b(?:disposables?|dispos?|aio|all in (?:one|1))\b/;
@@ -33,7 +34,8 @@ function typeOf(o){
  const form=simplify(o.product_form);
  const title=[o.raw_scanned_product_name,o.product_name,productSlug(o.url)].map(simplify)
   .join(" ").replace(/\b(?:add to|in) cart\b/g,"");
- if(prerollForm.test(c)||prerollForm.test(form)||prerollForm.test(title))return "Preroll";
+ if(c==="pr"||form==="pr"||prerollForm.test(c)||prerollForm.test(form)||prerollForm.test(title)||
+    [o.raw_scanned_product_name,o.product_name].some(value=>prerollPrefix.test(String(value||"").trim())))return "Preroll";
  if(vapeForm.test(c)||vapeForm.test(form)||vapeForm.test(title)||penForm.test(form)||penForm.test(title))return "Vape";
  if(concentrateForm.test(c)||concentrateForm.test(form)||puckForm.test(form)||puckForm.test(title)
     ||sappyPappyLine.test(title)
@@ -737,12 +739,25 @@ function menuStrainType(value){
 }
 const hardwareHeading=/^(?:all[- ]in[- ]one|aio)(?:\s+vape)?\s*[-–—:]?$/i;
 const badderHeadingPrefix=/^[\s–—-]*(?:\d*\.?\d+\s*g(?:m|rams?)?\s+)?(?:(?:live|cured)\s+)?(?:badder|budder)\s*[-–—:|]\s*(?=\S)/i;
-function canonicalListingHeading(value){
- const name=String(value||"").trim().replace(strainTypeSuffix,"")
+function canonicalListingHeading(value, form){
+ const heading=String(value||"").trim()
+  .replace(/^verist(?:\s+fields)?\s+(.+?)\s*[-–—]\s*verist(?:\s+fields)?\s*\(flower\)$/i,"$1");
+ const name=(form==="Preroll"?heading.replace(prerollPrefix,""):heading).replace(strainTypeSuffix,"")
   .replace(/\s+pre[- ]?rolls?[- ](?:ix|x)$/i,"").replace(badderHeadingPrefix,"").replace(/\s+[x×]\s+/gi," x ").trim();
  if(/^(?:gg\s*#?\s*4|gorilla\s+glue(?:\s*#?\s*4)?)$/i.test(name))return "Gorilla Glue #4";
  if(/^orangade$/i.test(name))return "Orangeade";
  if(/^apex\s+oranges?$/i.test(name))return "Apex Orange";
+ if(/^god['’]?s\s+breath$/i.test(name))return "God's Breath";
+ if(/^garlic\s+budder\s+(?:x\s+)?berry\s+bomb$/i.test(name))return "Garlic Budder x Berry Bomb";
+ if(/^lifted\s+north\s+angel\s+cake\s*[-–—]?$/i.test(name))return "Angel Cake";
+ if(/^mixed\s+strains?$/i.test(name))return "Mixed Strains";
+ if(/^permanent\s+markers?$/i.test(name))return "Permanent Marker";
+ if(/^plati(?:n)?um\s+jesus$/i.test(name))return "Platinum Jesus";
+ if(/^watermelon\s+z(?:\s+(?:kittles|og))?$/i.test(name))return "Watermelon Z";
+ if(/^pilot\s+light(?:\s+2\.0)?$/i.test(name))return "Pilot Light";
+ if(/^(?:in\s+the\s+)?pines\s*[-–—:]\s*fat\s+face$/i.test(name))return "Fat Face";
+ const otter=name.match(/^(rainbow\s+)?otter\s+pops?$/i);
+ if(otter)return otter[1]?"Rainbow Otter Pops":"Otter Pops";
  if(hardwareHeading.test(name))return "Strain not specified";
  return reviewedGranddaddy(name)||name;
 }
@@ -750,7 +765,7 @@ function enriched(o){
  const offer=baseEnriched(o);
  const aurora=auroraResinIdentity(o,offer.displayType);
  return aurora ? {...offer,displayStrain:aurora.strain,extract_type:aurora.extract_type}
-  : {...offer,displayStrain:canonicalListingHeading(offer.displayStrain)};
+  : {...offer,displayStrain:canonicalListingHeading(offer.displayStrain,offer.displayType)};
 }
 function baseEnriched(o){
  if(isTwinCitiesGreenDiesel(o))return {...o,displayStrain:"Green Diesel",displayType:typeOf(o),pack:packOf(o),
@@ -1060,7 +1075,7 @@ function groupOffers(input){
   // not create duplicate cards when an approved alias already exists.
   if(original.menu_strain)o.displayStrain=original.menu_strain;
   if(original.menu_brand)o.displayBrand=canonicalBrand(original.menu_brand);
-  o.displayStrain=auroraResinIdentity(original,o.displayType)?.strain || canonicalPublishedHeading(canonicalListingHeading(o.displayStrain));
+  o.displayStrain=auroraResinIdentity(original,o.displayType)?.strain || canonicalPublishedHeading(canonicalListingHeading(o.displayStrain,o.displayType));
   if(!isValidDisplayStrain(o.displayStrain))continue;
   // Keep the owner-approved comparison grouping after all source name overrides.
   const skywalkerVariant=canonicalSkywalker(o.displayStrain);

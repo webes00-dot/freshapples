@@ -124,7 +124,7 @@ function readTitle(offer, index, findStrain) {
   const title = raw.replace(promotion, '');
   if (!title) return null;
   const form = String(offer.category || '').toLowerCase();
-  const isPreroll = /pre[- ]?roll/i.test(form);
+  const isPreroll = catalogModel.typeOf(offer) === 'Preroll';
   const weight = Number(offer.package_g);
   const parts = title.split(fieldSeparator).map(part => part.trim()).filter(Boolean);
   let brand = names.get(normalize(offer.brand)) || '';
@@ -159,6 +159,9 @@ function readTitle(offer, index, findStrain) {
       field = start.remaining.replace(brandSuffix, '');
       const repeated = edgeBrand(field, index, 'start');
       if (repeated?.brand === brand) field = repeated.remaining;
+      if (form === 'flower' && brand === 'Verist Fields') {
+        field = field.replace(/\s*[-–—]\s*verist(?:\s+fields)?\s*\(flower\)$/i, '');
+      }
       changed = true;
     }
     if (names.get(normalize(field))) {
@@ -204,7 +207,7 @@ function readTitle(offer, index, findStrain) {
     if (field && !unsafeHeading(field) && /[a-z]/i.test(field)) candidates.push(field);
   }
   if (candidates.length === 1) {
-    const strain = catalogModel.canonicalListingHeading(candidates[0]);
+    const strain = catalogModel.canonicalListingHeading(candidates[0], isPreroll ? 'Preroll' : undefined);
     changed ||= strain !== candidates[0];
     const known = changed ? null : findStrain(strain);
     if (changed || (known && normalize(known.canonical_name) !== normalize(strain))) {
@@ -227,10 +230,10 @@ export function menuIdentityResolver(directory, findStrain, existingIdentity, fi
   return offer => {
     if (offer.reviewed_identity || offer.product_family_decision === 'owner_confirmed_exact_listing') return null;
     const category = normalize(offer.category);
-    const isPreroll = /pre ?roll/.test(category);
+    const isPreroll = catalogModel.typeOf(offer) === 'Preroll';
     const titleMetadata = (value = '') => potencyAndType.test(isPreroll ? value.replace(prerollFormSuffix, '') : value)
       || (isPreroll && (totalPack.test(value) || prerollPackPrefix.test(value) || packOnly(value)))
-      || catalogModel.canonicalListingHeading(value) !== String(value ?? '').trim();
+      || catalogModel.canonicalListingHeading(value, isPreroll ? 'Preroll' : undefined) !== String(value ?? '').trim();
     if (offer.brand && offer.product_name === offer.strain && offer.strain === offer.master_strain
       && !titleMetadata(offer.product_name)) return null;
     const sourceTitle = offer.product_name || offer.raw_scanned_product_name || offer.strain || '';
@@ -263,7 +266,7 @@ export function menuIdentityResolver(directory, findStrain, existingIdentity, fi
     const hasTitleMetadata = titleMetadata(priorName) || (potencyAndType.test(sourceTitle)
       && normalize(sourceTitle.replace(/\s+(?:hybrid|sativa|indica)$/i, '')) === priorKey);
     const hasFlowerSize = category === 'flower' && (flowerSize.test(priorName) || flowerHeadingPrefix.test(priorName));
-    const hasPrerollLabel = /pre ?roll/.test(category) && (prerollLine.test(priorName)
+    const hasPrerollLabel = isPreroll && (prerollLine.test(priorName)
       || (/^by\s+/i.test(priorName) && edgeBrand(priorName.replace(/^by\s+/i, ''), index, 'start')?.brand === parsed.brand));
     const hasCompanySuffix = parsed.separatedFlowerBrand && priorName && !priorName.replace(brandSuffix, '');
     const hasResidue = priorName === 'Strain not specified' || (parsed.brand && [edgeBrand(priorName, index, 'start'), edgeBrand(priorName, index, 'end')]

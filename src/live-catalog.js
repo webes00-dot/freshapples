@@ -361,7 +361,10 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
 
   function enrich(offer) {
     const retailer = catalogRetailers.get(offer.retailer_id);
-    const reviewedIdentity = reviewedMenuIdentity(offer.url) || catalogModel.auroraResinIdentity(offer);
+    const munchiezHalleBerry = /^munch(?:iez)? cannabis(?: co| mn)?$/.test(normalize(offer.retailer))
+      && normalize(offer.strain) === 'halle berry' && catalogModel.typeOf(offer) === 'Preroll';
+    const reviewedIdentity = reviewedMenuIdentity(offer.url) || catalogModel.auroraResinIdentity(offer)
+      || (munchiezHalleBerry ? {strain: 'Halle Berry', brand: 'Redwood County Weed Management'} : null);
     const reviewedPack = catalogModel.northparkPrerollPack(offer);
     const brand = findBrand(reviewedIdentity?.brand || offer.brand_family) || findBrand(offer.brand);
     const keepReviewedFields = reviewed(offer) && !reviewedIdentity;
@@ -372,11 +375,11 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
     const isNorthpark = catalogModel.canonicalBrand(displayBrand) === 'Northpark Cannabis';
     const menuStrain = menuIdentity?.strain || offer.menu_strain;
     const declaredStrain = menuStrain || offer.master_strain;
-    const heading = declaredStrain || catalogModel.enriched(offer).displayStrain;
-    const preroll = /preroll/i.test(catalogModel.typeOf(offer));
-    const strain = findStrain(declaredStrain || offer.strain) || findStrain(heading)
-      || (preroll && findStrain(heading.replace(/^pr\s+/i, '')));
-    const canonicalizedHeading = strain && strain.canonical_name.toLowerCase() !== heading.trim().toLowerCase();
+    const originalHeading = declaredStrain || catalogModel.enriched(offer).displayStrain;
+    const heading = catalogModel.canonicalListingHeading(originalHeading, catalogModel.typeOf(offer));
+    const strain = findStrain(heading) || findStrain(declaredStrain || offer.strain);
+    const canonicalizedHeading = heading !== originalHeading
+      || (strain && strain.canonical_name.toLowerCase() !== heading.trim().toLowerCase());
     const resolvedAurora = !reviewedIdentity && strain &&
       catalogModel.auroraResinIdentity({...offer, master_strain: strain.canonical_name});
     const title = normalize(offer.product_name);
@@ -397,7 +400,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
         brand_family: isNorthpark ? 'Northpark Cannabis' : keepReviewedFields ? offer.brand_family : reviewedIdentity && brand ? brand.canonical_name : menuIdentity?.brand || brand?.canonical_name,
         parent_company: reviewedIdentity?.parent_company,
         extract_type: reviewedIdentity?.extract_type || resolvedAurora?.extract_type,
-        menu_strain: resolvedAurora?.strain || (menuStrain || canonicalizedHeading ? strain?.canonical_name || menuStrain : undefined),
+        menu_strain: resolvedAurora?.strain || (menuStrain || canonicalizedHeading ? strain?.canonical_name || menuStrain || heading : undefined),
         product_variant: offer.product_variant || variant,
         menu_brand: isNorthpark ? 'Northpark Cannabis' : (keepReviewedFields && offer.menu_brand) || menuIdentity?.brand || (!keepReviewedFields && brand && normalize(offer.brand) !== normalize(brand.canonical_name)
           ? brand.canonical_name : ''),
