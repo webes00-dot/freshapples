@@ -1,5 +1,6 @@
 import { retailerClosure } from './retailer-closures.js';
 import { isEdibleOffer, offerQuality } from './offer-quality.js';
+import { readSkuEvidence, resolveSku } from './sku-evidence.js';
 
 const KNOWN_RETAILER = `EXISTS (
     SELECT 1 FROM retailers r
@@ -78,12 +79,14 @@ FROM flagged f WHERE NOT EXISTS (
 )
 `;
 
-export function assessScannerRows(rows) {
+export function assessScannerRows(rows, skuEvidence = []) {
   const accepted = [], held = [];
   for (const offer of rows) {
-    const {grams, reasons} = offerQuality(offer);
+    const resolved = resolveSku(offer, skuEvidence);
+    if (isEdibleOffer(resolved)) continue;
+    const {grams, reasons} = offerQuality(resolved);
     if (reasons.length) held.push({offer, reasons});
-    else accepted.push({...offer, package_g: grams});
+    else accepted.push({...resolved, package_g: grams});
   }
   return {accepted, held};
 }
@@ -175,7 +178,8 @@ export async function ingestScannerOffers(request, db) {
   }
   const active = rows.filter(row => !retailerClosure(row));
   const strainOffers = active.filter(row => !isEdibleOffer(row));
-  const {accepted, held} = assessScannerRows(strainOffers);
+  const skuEvidence = await readSkuEvidence(db, strainOffers);
+  const {accepted, held} = assessScannerRows(strainOffers, skuEvidence);
   const batch = JSON.stringify(accepted);
   const [offers, observations, unmapped, additions] = await db.batch([
     db.prepare(UPSERT).bind(batch),
@@ -188,8 +192,9 @@ export async function ingestScannerOffers(request, db) {
     listings_written: offers.meta.changes,
     listings_added: additions.results[0].count,
     quarantined_listings: held.length,
+    listings_enriched: accepted.filter(offer => offer.sku_evidence).length,
     closed_listings_skipped: rows.length - active.length,
-    edible_listings_skipped: active.length - strainOffers.length,
+    edible_listings_skipped: active.length - accepted.length - held.length,
     price_observations: observations.meta.changes,
     unmapped_listings: unmapped.results[0].count,
   });

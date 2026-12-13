@@ -133,7 +133,7 @@ def main():
     request_json(readiness, attempts=18, retry_statuses=(400, 404, 405, 429, 502, 503))
     before = public_listing_ids(headers) if args.status_file else None
     rows = verified_rows(rows, headers)
-    updated = added = recorded = unmapped = quarantined = 0
+    updated = added = recorded = unmapped = quarantined = enriched = 0
     for start in range(0, len(rows), 100):
         request = urllib.request.Request(
             ENDPOINT, data=json.dumps(rows[start:start + 100]).encode(),
@@ -145,10 +145,11 @@ def main():
         recorded += result["price_observations"]
         unmapped += result["unmapped_listings"]
         quarantined += result.get("quarantined_listings", 0)
+        enriched += result.get("listings_enriched", 0)
     print(json.dumps({
         "retailers_scanned": scan["targets_checked"],
         "retailers_with_offers": len({row["store_id"] for row in rows}),
-        "priced_listings": len(rows), "listings_written": updated,
+        "priced_listings": len(rows), "listings_written": updated, "listings_enriched": enriched,
         "listings_added": added, "price_observations": recorded,
         "unmapped_listings": unmapped, "quarantined_listings": quarantined,
     }))

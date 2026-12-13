@@ -44,3 +44,57 @@ test('retains stated total for packs, deli portions and nominal eighths', () => 
     {category:'Flower',product_name:'Sample 3.5g',package_g:4,price:42},
   ]) assert.deepEqual(offerQuality(offer).reasons,[]);
 });
+
+test('scanner fills an exact retailer variant from recorded evidence before validation', async () => {
+  const {DatabaseSync} = await import('node:sqlite');
+  const {readSkuEvidence} = await import('../../src/sku-evidence.js');
+  const db = new DatabaseSync(':memory:');
+  db.exec(`
+    CREATE TABLE scanner_offers(offer_key TEXT, observed_at TEXT, public_json TEXT);
+    CREATE TABLE retailers(id INTEGER, source_key TEXT, license_id TEXT, do_not_publish INTEGER);
+    CREATE TABLE brands(id INTEGER, canonical_name TEXT, do_not_publish INTEGER);
+    CREATE TABLE strains(id INTEGER, canonical_name TEXT, do_not_publish INTEGER, review_status TEXT);
+    CREATE TABLE products(source_key TEXT, raw_json TEXT, brand_id INTEGER, canonical_strain_id INTEGER, retailer_id INTEGER);
+    INSERT INTO retailers VALUES (1,'store','store',0);
+    INSERT INTO brands VALUES (1,'Marawanna',0);
+    INSERT INTO strains VALUES (1,'Dulche de Fresa',0,'reviewed');
+    INSERT INTO products VALUES (
+      'archive:old','["old","Store","Dulche de Fresa Live Rosin","Dulche de Fresa","Marawanna","Concentrates","0.5","40","https://example.com/menu"]',
+      1,1,1
+    );
+  `);
+  const prior = {
+    id:'old', store_id:'store', source_id:'leafly:123:456', url:'https://example.com/menu?variant=456',
+    product_name:'Dulche de Fresa Live Rosin', strain:'Dulche de Fresa', brand:'Marawanna', category:'Concentrates',
+    package_g:0.5, price_cents:4500, checked_at:'2026-12-12T16:00:00+00:00',
+    raw_source:{title:'Dulche de Fresa Live Rosin',weight_label:'0.5g'},
+  };
+  db.prepare('INSERT INTO scanner_offers VALUES (?,?,?)').run('scanner:old',prior.checked_at,JSON.stringify(prior));
+  const incoming = {
+    ...prior,id:'new', checked_at:'2026-12-13T16:00:00+00:00', price_cents:3677,
+    category:'',brand:'',strain:'',package_g:null,raw_source:{title:'Dulche de Fresa Live Rosin',weight_label:null},
+  };
+  const otherPack = {...incoming,id:'other',source_id:'leafly:123:789',url:'https://example.com/menu?variant=789',
+    category:'Concentrates'};
+  const conflict = {...incoming,id:'conflict',category:'Concentrates',package_g:1,
+    raw_source:{title:'Dulche de Fresa Live Rosin',weight_label:'0.5g'}};
+  const supportedAcrossStores = {...incoming,id:'cross-store',store_id:'other-store',source_id:'distinct',
+    brand:'Marawanna',category:'Concentrates',raw_source:{...incoming.raw_source,weight_label:'0.5g'}};
+  const rows = [incoming, otherPack, conflict, supportedAcrossStores];
+  const evidence = await readSkuEvidence({
+    prepare: sql => ({bind: value => ({all: () => ({results: db.prepare(sql).all(value)})})}),
+  }, rows);
+  const {accepted,held} = assessScannerRows(rows,evidence);
+  assert.deepEqual(accepted.map(o=>[o.id,o.strain,o.brand,o.category,o.package_g,o.price_cents]), [
+    ['new','Dulche de Fresa','Marawanna','Concentrates',0.5,3677],
+    ['cross-store','Dulche de Fresa','Marawanna','Concentrates',0.5,3677],
+  ]);
+  assert.equal(accepted[0].raw_source,incoming.raw_source);
+  assert.equal(accepted[0].sku_evidence.package_g,'scanner:old');
+  assert.equal(accepted[1].sku_evidence.strain,'scanner:old');
+  assert.deepEqual(held.map(o=>[o.offer.id,o.reasons]), [
+    ['other',['unknown_package_weight']],
+    ['conflict',['conflicting_package_weight']],
+  ]);
+  db.close();
+});
