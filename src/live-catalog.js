@@ -171,6 +171,8 @@ function listingKey(offer) {
   if (productPage(offer, url)) {
     key[1] = reviewedFlowhubKey(url) || url;
     key.push(catalogModel.typeOf(offer));
+  } else if (offer.source_method === "dutchie_menu" && offer.source_id) {
+    key.push(offer.source_id);
   } else {
     key.push(normalize(offer.master_strain || offer.strain), normalize(offer.brand), normalize(offer.category));
   }

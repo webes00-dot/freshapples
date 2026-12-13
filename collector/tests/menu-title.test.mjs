@@ -549,3 +549,21 @@ test('Cloudberry keeps the reviewed vape line and Dulche de Fresa uses the estab
     assert.equal(offer.pack.total, 0.5);
   }
 });
+
+test('Dutchie carts and disposables with one store menu link remain distinct', () => {
+  const url = 'https://example.com/menu';
+  const variants = ['Cartridge', 'Disposable'].map((form, i) => ({
+    id: `offer-${i}`, store_id: 'shop', retailer: 'Shop', source_id: `product-${i}:1g`,
+    brand: 'Minny Grown', product_name: `Minny Grown OG Kush ${form}`,
+    strain: 'OG Kush', category: 'Vape', package_g: 1, source_method: 'dutchie_menu',
+  }));
+  const offers = variants.map(value => ({
+    offer_key: `scanner:${value.id}`, source_url: url, observed_at: '2026-12-13',
+    price_cents: 7000, public_json: JSON.stringify(value),
+  }));
+  const {catalog} = mergeCatalog({catalog: [], retailers: [], brands: []},
+    {retailers: [], brands: [], strains: [], offers});
+  assert.deepEqual(catalog.map(value => value.source_id), variants.map(value => value.source_id));
+  const groups = model.groupOffers(catalog);
+  assert.deepEqual(groups.map(value => [value.strain, value.offers.length]), [['OG Kush', 2]]);
+});
