@@ -43,6 +43,9 @@ const unsafeHeading = value => potency.test(value) && !/[a-z]/i.test(value.repla
 const menuBrandNames = {
   'MNL': 'MN Loon',
   'Dope Cannabis': "D'Ope",
+  'Epitome': 'Epitome Labs',
+  'Epitome Labs': 'Epitome Labs',
+  'Float Cannabis Epitome Labs': 'Epitome Labs',
   'Green Box': 'Green Box',
   'Good Green': 'Good Greens',
   'Good Greens': 'Good Greens',
@@ -134,6 +137,8 @@ function readTitle(offer, index, findStrain) {
   const first = fields[0]?.start;
   const separatedFlowerBrand = form === 'flower' && fields.length === 3 && flowerPackage.test(fields[1].part)
     && first && !first.remaining.replace(brandSuffix, '');
+  // Retailer titles can put the manufacturer before the Epitome Labs brand.
+  if (first?.brand === 'Epitome Labs' && brand === 'Float Cannabis') brand = first.brand;
   const repeatedBrand = Boolean(first && fields[0].end?.brand === first.brand);
   const productLabel = first && names.get(normalize(first.remaining));
   const observedBrand = names.get(normalize(offer.observed_brand));
