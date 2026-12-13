@@ -114,11 +114,17 @@ function productPage(offer, url = urlIdentity(offer.url)) {
 const hasReviewedIdentity = offer => offer.reviewed_identity === true || offer.reviewed_identity === 1;
 const reviewed = offer => hasReviewedIdentity(offer) || offer.product_family_decision === 'owner_confirmed_exact_listing';
 
+function reviewedFlowhubKey(url) {
+  const match = url.match(/^([^/]+)\/(?:rec|med)\/[^/]+\/pdp\/[^/]+\/v\/([^/]+)$/i);
+  if (!match) return '';
+  const key = `${match[1]}/${match[2]}`;
+  return Object.hasOwn(reviewedMenuIdentities, key) ? key : '';
+}
+
 function reviewedMenuIdentity(url) {
   const identity = urlIdentity(url);
-  if (reviewedLeaflyProduct(identity)) return reviewedMenuIdentities[identity];
-  const match = identity.match(/^([^/]+)\/(?:rec|med)\/[^/]+\/pdp\/[^/]+\/v\/([^/]+)$/i);
-  return match && reviewedMenuIdentities[`${match[1]}/${match[2]}`];
+  const key = reviewedLeaflyProduct(identity) ? identity : reviewedFlowhubKey(identity);
+  return key ? reviewedMenuIdentities[key] : null;
 }
 
 function listingKey(offer) {
@@ -126,6 +132,7 @@ function listingKey(offer) {
   if (!offer.retailer_id || !url) return '';
   const key = [offer.retailer_id, url, Number(offer.package_g) || 0];
   if (productPage(offer, url)) {
+    key[1] = reviewedFlowhubKey(url) || url;
     key.push(catalogModel.typeOf(offer));
   } else {
     key.push(normalize(offer.master_strain || offer.strain), normalize(offer.brand), normalize(offer.category));

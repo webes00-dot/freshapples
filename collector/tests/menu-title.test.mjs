@@ -366,3 +366,27 @@ test('Apex Oranges joins the Apex Orange strain card with its original offers', 
   assert.deepEqual(groups.map(group => group.strain), ['Apex Orange']);
   assert.deepEqual(groups[0].offers.map(offer => offer.id).sort(), ['current', 'historical']);
 });
+
+test('Highnorth Atlas menu renames keep one offer for the reviewed Flowhub variant', () => {
+  const base = 'https://highnorthcg.dispensary.shop/rec/preroll/pdp/';
+  const variant = 'bd3cc216-01fa-45b9-ae56-74714f03da18';
+  const latestTitle = 'Dizgo Atlas THC+CBD Preroll | 0.35g 2pk';
+  const olderTitle = 'Dizgo Atlas pre-roll 0.35g - 2 pack';
+  const row = (id, title, slug, observed_at, variantId = variant) => ({
+    source_url: base + slug + '/v/' + variantId, observed_at, price_cents: 811,
+    public_json: JSON.stringify({id, retailer: 'Highnorth', store_id: 'highnorth',
+      strain: title, product_name: title, brand: 'Dizgo Collective', category: 'Preroll', package_g: 0.7}),
+  });
+  const latest = row('latest', latestTitle, 'atlas-thc%2Bcbd', '2026-12-12T03:25:59Z');
+  const {catalog} = mergeCatalog({brands: [], retailers: [], catalog: []}, {
+    retailers: [], brands: [], strains: [], offers: [
+      latest, row('older', olderTitle, 'atlas-pre-roll', '2026-12-07T15:02:23Z'),
+      row('separate', 'Dizgo Atlas Reserve | 0.35g 2pk', 'atlas-reserve', '2026-12-07T15:02:23Z', 'another-variant'),
+    ],
+  });
+  assert.deepEqual(catalog.map(offer => offer.id), ['latest', 'separate']);
+  const offer = model.enriched(catalog[0]);
+  assert.deepEqual([offer.displayStrain, offer.displayBrand, offer.category, offer.pack.total, offer.price, offer.url],
+    ['Atlas', 'Dizgo Collective', 'Preroll', 0.7, 8.11, latest.source_url]);
+  assert.equal(catalog[1].reviewed_identity, undefined);
+});
