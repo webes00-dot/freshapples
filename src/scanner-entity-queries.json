@@ -1,6 +1,6 @@
 {
   "retailers": {
-    "sql": "SELECT id, source_key, license_id, display_name, aliases, address, menu_url, CASE WHEN json_valid(raw_json) THEN json_extract(raw_json, '$.dutchie_menu') END AS dutchie_menu FROM retailers ORDER BY id",
+    "sql": "SELECT id, source_key, license_id, display_name, aliases, address, menu_url, dutchie_menu FROM retailers ORDER BY id",
     "params": 0
   },
   "brands": {

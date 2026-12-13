@@ -246,6 +246,8 @@ def target_rows(current, legacy):
             if host(existing_url) == host(url) and urlsplit(url).path in ("", "/"):
                 continue
             if existing_url.rstrip("/") == url.rstrip("/"):
+                if settings := row.get("dutchie_menu"):
+                    existing["dutchie_menu"] = json.loads(settings)
                 continue
         if url.rstrip("/") in used_urls:
             continue
@@ -253,6 +255,8 @@ def target_rows(current, legacy):
             used_urls.discard(existing["verified_direct_menu_url"].rstrip("/"))
         targets[license_id] = {"license": license_id, "retailer": row["display_name"],
                                "verified_direct_menu_url": url}
+        if settings := row.get("dutchie_menu"):
+            targets[license_id]["dutchie_menu"] = json.loads(settings)
         used_urls.add(url.rstrip("/"))
     return list(targets.values())
 
