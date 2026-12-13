@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import model from '../../catalog-model.js';
-import {menuIdentityResolver} from '../../src/menu-title.js';
+import {flowerShopHeading, flowerShopRetailer, menuIdentityResolver} from '../../src/menu-title.js';
 import {mergeCatalog} from '../../src/live-catalog.js';
 import reviewedMenuIdentities from '../config/reviewed_menu_identities.json' with { type: 'json' };
 
@@ -21,6 +21,41 @@ const resolve = menuIdentityResolver(directory, label => {
   const match = canonical.find(name => name.toLowerCase() === String(label ?? '').toLowerCase());
   return match ? {canonical_name: match} : undefined;
 }, model.enriched);
+
+test('Flower Shop strips menu packaging and stock labels from strain headings', () => {
+  const headings = [
+    ['FOG DOG (Bulk)', false, 'FOG DOG'],
+    ['- BANANACONDA - Bulk', false, 'BANANACONDA'],
+    ['"Little Stick"&#xA0;Platinum Jesus&#x20;', true, 'Platinum Jesus'],
+    ['SUMMER LEMONS - Pre Pack', false, 'SUMMER LEMONS'],
+    ['E - Cap Junky', false, 'Cap Junky'],
+    ['Fog Dog - 10pk mini', true, 'Fog Dog'],
+    ['Frisian Dew Auto', false, 'Frisian Dew'],
+    ['GOVERNMENT OASIS **SHAKE** (Bulk)', false, 'GOVERNMENT OASIS'],
+    ['Autopilot', false, 'Autopilot'],
+  ];
+  for (const [raw, preroll, expected] of headings) assert.equal(flowerShopHeading(raw, preroll), expected, raw);
+  for (const name of ['Face Fat', 'Fat Face', 'Fat Face Resin', 'Pines - Fat Face']) {
+    assert.equal(model.canonicalListingHeading(name), 'Face Fat');
+  }
+  assert.equal(model.canonicalListingHeading('Fruit Junkie'), 'Fruit Junky');
+});
+
+test('archived Flower Shop offers use the Luverne master while retaining their source title and price', () => {
+  const title = 'Terpville - SUMMER LEMONS - Pre Pack';
+  const store = {id: 235, license_id: flowerShopRetailer, source_key: flowerShopRetailer,
+    display_name: 'The Flower Shop MN', address: '706 S Kniss Avenue Luverne MN 56156'};
+  const {catalog, retailers} = mergeCatalog({
+    catalog: [{id: 'legacy', retailer_id: 'RESEARCH-PRICED-128', retailer: 'The Flower Shop MN — Luverne',
+      strain: 'SUMMER LEMONS - Pre Pack', product_name: title, brand: 'Terpville', category: 'Flower',
+      package_g: 3.5, price: 39, url: 'https://example.com/product'}],
+    brands: [{name: 'Terpville'}],
+    retailers: [{id: 'RESEARCH-PRICED-128', name: 'The Flower Shop MN — Luverne'}, {id: flowerShopRetailer, name: store.display_name}],
+  }, {retailers: [store], brands: [{canonical_name: 'Terpville'}], strains: [{canonical_name: 'Summer Lemons'}], offers: [], masterCards: {}});
+  assert.deepEqual(retailers.map(row => row.id), [flowerShopRetailer]);
+  assert.deepEqual(catalog.map(row => [row.retailer_id, row.master_strain, row.product_name, row.price, row.package_g]),
+    [[flowerShopRetailer, 'Summer Lemons', title, 39, 3.5]]);
+});
 const cases = [
   ['OFFER BUY 2 Mr. Birch Platinum Jesus', 'OFFER BUY 2 Mr. Birch Platinum Jesus', 'Verist Fields', 'Preroll', 1.75, 'Platinum Jesus', 'Verist Fields'],
   ['BUY 3 Mr. Birch Platinum Jesus', 'BUY 3 Mr. Birch Platinum Jesus', 'Verist Fields', 'Preroll', 1.75, 'Platinum Jesus', 'Verist Fields'],

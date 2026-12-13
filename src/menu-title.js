@@ -5,6 +5,24 @@ import catalogModel from '../catalog-model.js';
 const normalize = value => String(value ?? '').normalize('NFKD')
   .replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
+export const flowerShopRetailer = 'MICRO-L25-000559-01-AUR';
+const flowerShopMetadata = /(?:\(\s*(?:bulk|pre[ -]?pack(?:ed|aged)?)\s*\)|(?:^|\s*[-–—]\s*|\s+)(?:\*+\s*)?shake(?:\s*\*+)?|(?:^|\s*[-–—]\s*)(?:bulk|pre[ -]?pack(?:ed|aged)?|10\s*pk\s+mini)|\s+auto)\s*$/i;
+
+export function flowerShopHeading(value, preroll) {
+  let name = String(value ?? '').replace(/&(?:nbsp|#(?:160|32|x(?:a0|20)));/gi, ' ')
+    .replace(/^\s*(?:e\s*)?[-–—]\s*/i, '').trim();
+  if (preroll) {
+    name = name.replace(/^["“]?little\s+sticks?\b["”]?\s*(?:by\s+|[-–—]\s*)?/i, '')
+      .replace(/\s*(?:[-–—]\s*)?["“]little\s+sticks?["”]\s*$/i, '').trim();
+  }
+  let previous;
+  do {
+    previous = name;
+    name = name.replace(flowerShopMetadata, '').replace(/\s*[-–—]+\s*$/, '').trim();
+  } while (name !== previous);
+  return name;
+}
+
 const leadingForm = /^(?:(?:\d+\s*\/\s*\d+|\d*\.?\d+)\s*g(?:rams?)?\s+)?(?:(?:thc\s+)?(?:vape cartridge|vape pen|disposable)(?:\s+with battery)?|(?:cured|live|hash)\s+(?:resin|rosin)|select grind)\b/i;
 const trailingForm = /\s+(?:(?:\d+\s*\/\s*\d+|\d*\.?\d+)\s*g(?:m|rams?)?(?:\s+.*)?|(?:(?:cured|live|hash)\s+)?(?:resin|rosin|distillate)(?:\s+(?:\d*\.?\d+\s*g\b.*|all[- ]in[- ]one\b.*|vape\b.*|disposable\b.*))?|(?:flower|vape(?:\s+cartridge)?|disposable|pre[- ]?rolls?|concentrate))$/i;
 const menuDetail = /^(?:(?:deli(?:[- ]style)?|select grind|pre[- ]?packaged|flower|concentrates?|(?:cured |live |hash )?(?:rosin|resin)|distillate|vapes?|vape cartridges?|disposable(?: vape)?|pre[- ]?rolls?)|(?:indica|sativa|hybrid)(?:\s+(?:dominant|vibey energy))?|(?:\d+\s*\/\s*\d+|\d*\.?\d+)\s*g(?:m|rams?)?(?:\s*\/\s*\d+\s*(?:pk|packs?|ct)(?:\s+.*)?)?|\d+\s*(?:pk|packs?|ct))$/i;

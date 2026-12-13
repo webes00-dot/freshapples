@@ -755,7 +755,8 @@ function canonicalListingHeading(value, form){
  if(/^plati(?:n)?um\s+jesus$/i.test(name))return "Platinum Jesus";
  if(/^watermelon\s+z(?:\s+(?:kittles|og))?$/i.test(name))return "Watermelon Z";
  if(/^pilot\s+light(?:\s+2\.0)?$/i.test(name))return "Pilot Light";
- if(/^(?:in\s+the\s+)?pines\s*[-–—:]\s*fat\s+face$/i.test(name))return "Fat Face";
+ if(/^(?:(?:in\s+the\s+)?pines\s*[-–—:]\s*)?fat\s+face(?:\s+resin)?$/i.test(name))return "Face Fat";
+ if(/^fruit\s+junkie$/i.test(name))return "Fruit Junky";
  const otter=name.match(/^(rainbow\s+)?otter\s+pops?$/i);
  if(otter)return otter[1]?"Rainbow Otter Pops":"Otter Pops";
  if(hardwareHeading.test(name))return "Strain not specified";

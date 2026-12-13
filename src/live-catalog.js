@@ -3,7 +3,7 @@ import { publicationRules, publicationQueries } from './catalog-publication.js';
 import { monthlyMarketPrices } from './market-prices.js';
 import { catalogLinkKey } from './scanner-retired-links.js';
 import reviewedMenuIdentities from '../collector/config/reviewed_menu_identities.json' with { type: 'json' };
-import { menuIdentityResolver } from './menu-title.js';
+import { flowerShopHeading, flowerShopRetailer, menuIdentityResolver } from './menu-title.js';
 import menuStrainAliases from './menu-strain-aliases.json' with { type: 'json' };
 import { retailerClosure, withRetailerClosure } from './retailer-closures.js';
 import { isExcludedOffer } from './offer-exclusions.js';
@@ -199,6 +199,8 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
     for (const key of [row.source_key, row.license_id].filter(Boolean)) retailerRows.set(key, row);
   }
   const retailersById = new Map(retailers.map(row => [row.id, row]));
+  const flowerShop = retailerRows.get(flowerShopRetailer);
+  if (flowerShop) retailerRows.set('RESEARCH-PRICED-128', flowerShop);
   for (const redirect of redirects) {
     const row = retailersById.get(redirect.retailer_id);
     if (row) retailerRows.set(redirect.source_key, row);
@@ -386,14 +388,19 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
     const keepReviewedFields = reviewed(offer) && !reviewedIdentity;
     const correctedWeight = reviewedPack?.nominal_g ?? (catalogModel.halfGramFivePack(offer) ? 2.5
       : reviewedIdentity || keepReviewedFields ? null : catalogModel.renderedDecimalWeight(offer));
-    const menuIdentity = reviewedIdentity || readMenuIdentity(offer);
+    const form = catalogModel.typeOf(offer);
+    const isFlowerShop = offer.retailer_id === flowerShopRetailer
+      || offer.retailer_id === 'RESEARCH-PRICED-128';
+    const menuTitle = isFlowerShop ? flowerShopHeading(offer.product_name, form === 'Preroll') : offer.product_name;
+    const menuIdentity = reviewedIdentity || readMenuIdentity({...offer, product_name: menuTitle});
     const displayBrand = keepReviewedFields ? offer.brand : menuIdentity?.brand || brand?.canonical_name || offer.brand;
     const isNorthpark = catalogModel.canonicalBrand(displayBrand) === 'Northpark Cannabis';
     const menuStrain = menuIdentity?.strain || offer.menu_strain;
     const declaredStrain = menuStrain || offer.master_strain;
     const originalHeading = declaredStrain || catalogModel.enriched(offer).displayStrain;
-    const heading = catalogModel.canonicalListingHeading(originalHeading, catalogModel.typeOf(offer));
-    const strain = findStrain(heading) || findStrain(declaredStrain || offer.strain);
+    const cleanedHeading = isFlowerShop && !reviewedIdentity ? flowerShopHeading(originalHeading, form === 'Preroll') : originalHeading;
+    const heading = catalogModel.canonicalListingHeading(cleanedHeading, form);
+    const strain = findStrain(heading) || (cleanedHeading === originalHeading && findStrain(declaredStrain || offer.strain));
     const canonicalizedHeading = heading !== originalHeading
       || (strain && strain.canonical_name.toLowerCase() !== heading.trim().toLowerCase());
     const resolvedAurora = !reviewedIdentity && strain &&
