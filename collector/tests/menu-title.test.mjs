@@ -13,6 +13,7 @@ const directory = [
   {name: 'Unbound', aliases: []},
   {name: 'FLÖR', aliases: ['HMP LLC']},
   {name: 'Purple Prince', aliases: []},
+  {name: 'Lakeside Cannabis', aliases: []},
 ];
 const canonical = ['Runtz', 'Fight Club', 'Mac V2', 'Royal Oasis', 'Apple Fritter', 'Cake Mix',
   'Uptown Tart', 'Mac Stomper', "Mike's Strawberry Lemonade", 'Cap Junky', 'Platinum Jesus'];
@@ -35,6 +36,8 @@ const cases = [
   ['Green Cross Corp Royal Oasis Purple Prince', 'Royal Oasis Purple Prince', 'Green Cross Corp', 'Flower', 3.5, 'Royal Oasis', 'Purple Prince'],
   ['OFFER CONDITIONS APPLY Green Cross Corp Royal Oasis Purple Prince', 'OFFER CONDITIONS APPLY Green Cross Corp Royal Oasis Purple Prince',
     'Green Cross Corp', 'Flower', 3.5, 'Royal Oasis', 'Purple Prince'],
+  ['Lakeside Cannabis Co. - 3.5g Flower - Tropical Funk (H)', 'Lakeside Cannabis Co. - 3.5g Flower - Tropical Funk (H)',
+    '', 'Flower', 3.5, 'Tropical Funk', 'Lakeside Cannabis'],
 ];
 
 for (const [title, rawStrain, maker, category, package_g, strain, brand] of cases) {
@@ -43,6 +46,19 @@ for (const [title, rawStrain, maker, category, package_g, strain, brand] of case
     assert.deepEqual(result, {strain, brand});
   });
 }
+
+test('Legacy flower keeps its linked offer when the brand directory includes the full company name', () => {
+  const url = 'https://legacycannabismn.com/minneapolis/brand/lakeside-cannabis-co-3-5g-flower-tropical-funk-h';
+  const title = 'Lakeside Cannabis Co. - 3.5g Flower - Tropical Funk (H)';
+  const offer = {id: 'legacy-flower', retailer: 'Legacy Cannabis Minneapolis', url, product_name: title,
+    strain: title, brand: '', category: 'Flower', package_g: 3.5, price: 48};
+  const {catalog} = mergeCatalog({brands: [{name: 'Lakeside Cannabis', aliases: ['Lakeside Cannabis Co.']}],
+    catalog: [offer], retailers: []}, {brands: [], retailers: [], strains: [], offers: []});
+  const [published] = catalog.map(model.enriched);
+  assert.deepEqual([published.displayStrain, published.displayBrand, model.menuStrainType(published.product_name)],
+    ['Tropical Funk', 'Lakeside Cannabis', 'Hybrid']);
+  assert.deepEqual([published.url, published.category, published.package_g, published.price], [url, 'Flower', 3.5, 48]);
+});
 
 test('published scanner offers preserve categories and package weights while cleaning menu labels', () => {
   const brands = [
