@@ -21,21 +21,28 @@ CATEGORIES = {
 def scan_menu(url, settings, retailer, license_id, checked_at):
     menu = urllib.parse.urlsplit(url)
     store_id = settings.get("store_id", "")
+    listing_url = settings.get("listing_url")
+    standalone = re.fullmatch(r"/stores/[\w-]+/?", menu.path)
+    embedded = menu.hostname in {"dutchie.com", "www.dutchie.com"} and (
+        menu.path.rstrip("/") == f"/embedded-menu/{store_id}"
+        or re.fullmatch(r"/dispensary/[\w-]+/?", menu.path)
+    )
     if (menu.scheme != "https" or not menu.hostname or menu.username
-            or not re.fullmatch(r"/stores/[\w-]+/?", menu.path)
+            or not (standalone or (embedded and listing_url))
             or not re.fullmatch(r"[a-f0-9]{24}", store_id)):
         return [{"retailer": retailer, "license": license_id, "url": url,
                  "checked_at": checked_at, "extraction": "dutchie_menu",
                  "connection": "failed", "count": 0, "error": "invalid_configuration"}], []
     base = f"{menu.scheme}://{menu.netloc}{menu.path.rstrip('/')}"
     endpoint = f"{menu.scheme}://{menu.netloc}/api-0/graphql"
-    listing_url = settings.get("listing_url")
+    product_base = base if standalone else None
+    embed_url = f"{menu.scheme}://{menu.netloc}/embedded-menu/{store_id}"
     statuses, offers = [], []
     for dutchie_type in settings.get("categories", []):
         if dutchie_type not in CATEGORIES:
             continue
         slug, category = CATEGORIES[dutchie_type]
-        referer = f"{base}/products/{slug}"
+        referer = f"{base}/products/{slug}" if standalone else embed_url
         status = {"retailer": retailer, "license": license_id, "url": referer,
                   "checked_at": checked_at, "extraction": "dutchie_menu",
                   "category": category, "connection": "failed", "count": 0}
@@ -44,7 +51,7 @@ def scan_menu(url, settings, retailer, license_id, checked_at):
             page = 0
             while True:
                 result = fetch_page(endpoint, referer, store_id, dutchie_type, page)
-                batch.extend(product_offers(result["products"], base, store_id, dutchie_type,
+                batch.extend(product_offers(result["products"], product_base, store_id, dutchie_type,
                                             retailer, license_id, category, checked_at, listing_url))
                 page += 1
                 if page >= result["queryInfo"]["totalPages"]:
@@ -118,7 +125,7 @@ def product_offers(products, base, store_id, dutchie_type, retailer, license_id,
             source_id = f"{source}:{label}"
             identity = f"{license_id}|{source_id}"
             brand = product.get("brandName") or ""
-            product_url = f"{base}/product/{slug}"
+            product_url = f"{base}/product/{slug}" if base else None
             yield {
                 "id": hashlib.sha256(identity.encode()).hexdigest()[:20],
                 "retailer": retailer, "store_id": license_id, "source_id": source_id,
