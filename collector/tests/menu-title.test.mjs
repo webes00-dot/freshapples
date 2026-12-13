@@ -22,6 +22,24 @@ const resolve = menuIdentityResolver(directory, label => {
   return match ? {canonical_name: match} : undefined;
 }, model.enriched);
 
+test('Northpark mini preroll pack belongs to the existing Fog Dog master', () => {
+  const product_name = 'Northpark Cannabis Co. Fog Dog 10pk Mini Prerolls | 3.5gm';
+  const url = 'https://greenapplecannabis.dispensary.shop/rec/preroll/pdp/fog-dog-10pk-mini-prerolls/v/2f909e6c-031d-4254-852a-37466ef3bdc1';
+  const store = {id: 1, license_id: 'store', display_name: 'Green Apple'};
+  const {catalog} = mergeCatalog({catalog: [{
+    id: 'fog-dog-mini', retailer_id: 'store', retailer: 'Green Apple', url, product_name,
+    strain: 'Fog Dog 10pk Mini', brand: 'Northpark Cannabis', category: 'Preroll', package_g: 3.5, price: 24,
+  }], brands: [{name: 'Northpark Cannabis'}], retailers: []}, {
+    offers: [], brands: [{canonical_name: 'Northpark Cannabis'}], retailers: [store],
+    strains: [{canonical_name: 'Fog Dog'}], masterCards: {},
+  });
+  const [group] = model.groupOffers(catalog);
+  const [offer] = group.offers;
+  assert.deepEqual([group.strain, offer.pack.count, offer.package_g, offer.price, offer.product_name, offer.url],
+    ['Fog Dog', 10, 3.5, 24, product_name, url]);
+  assert.equal(model.canonicalListingHeading('Fog Dog 10pk Mini', 'Flower'), 'Fog Dog 10pk Mini');
+});
+
 test('Flower Shop strips menu packaging and stock labels from strain headings', () => {
   const headings = [
     ['FOG DOG (Bulk)', false, 'FOG DOG'],

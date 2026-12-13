@@ -742,7 +742,8 @@ const badderHeadingPrefix=/^[\s–—-]*(?:\d*\.?\d+\s*g(?:m|rams?)?\s+)?(?:(?:l
 function canonicalListingHeading(value, form){
  const heading=String(value||"").trim()
   .replace(/^verist(?:\s+fields)?\s+(.+?)\s*[-–—]\s*verist(?:\s+fields)?\s*\(flower\)$/i,"$1");
- const name=(form==="Preroll"?heading.replace(prerollPrefix,""):heading).replace(strainTypeSuffix,"")
+ const name=(form==="Preroll"?heading.replace(prerollPrefix,"")
+  .replace(/(?:\s+|\s*[-–—]\s*)\d{1,2}\s*(?:pks?|packs?|cts?)\s+mini(?:\s+pre[- ]?rolls?)?$/i,""):heading).replace(strainTypeSuffix,"")
   .replace(/\s+pre[- ]?rolls?[- ](?:ix|x)$/i,"").replace(badderHeadingPrefix,"").replace(/\s+[x×]\s+/gi," x ").trim();
  if(/^(?:gg\s*#?\s*4|gorilla\s+glue(?:\s*#?\s*4)?)$/i.test(name))return "Gorilla Glue #4";
  if(/^orangade$/i.test(name))return "Orangeade";
