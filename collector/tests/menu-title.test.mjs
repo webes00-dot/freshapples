@@ -476,3 +476,41 @@ test('published headings apply approved aliases to archived and rescanned offers
   assert.deepEqual(cards.find(card => card.strain === 'Autopilot').offers.map(offer => offer.id),
     ['archived-0', 'archived-1', 'archived-2', 'fresh']);
 });
+
+test('badges, brand and weight labels, and cross spellings stay out of public strain cards', () => {
+  const leafly = 'https://www.leafly.com/dispensary-info/the-stash-co----minnesota-/p/';
+  const banjerine = "Best seller Cartridge d'Ope Cannabis - Banjerine Sativa Live Resin Disposable";
+  const blackberry = 'Budget Budz Blackberry Fire (Budget Budz) - 3.5g';
+  const cheddar = 'Minny Grown - 3.5g Flower Cheddar Cheeze (H)';
+  const cereal = 'Cereal Milk x Purple Octane x GMO Rootbeer x Special Kush #1';
+  const rows = [
+    ['banjerine', banjerine, "D'Ope", 'Vape', 1, leafly + '654254078/banjerine?variant=3539832597'],
+    ['badge', 'Best seller', "D'Ope", 'Vape', 1],
+    ['blackberry', blackberry, 'Budget Budz', 'Flower', 3.5],
+    ['cheddar', 'Cheddar Cheese', 'Minny Grown', 'Flower', 3.5],
+    ['cheeze', 'Cheddar Cheeze Flower', 'Minny Grown', 'Flower', 3.5],
+    ['legacy-cheeze', cheddar, 'Minny Grown', 'Flower', 3.5],
+    ['whisky', 'Bourbon Berry × Whisky Zulu', "D'Ope", 'Concentrates', 1],
+    ['whiskey', 'Bourbon Berry x Whiskey Zulu', "D'Ope", 'Concentrates', 1],
+    ['cereal-x', cereal, "D'Ope", 'Concentrates', 1],
+    ['cereal-times', cereal.replaceAll(' x ', ' × '), "D'Ope", 'Concentrates', 1],
+  ].map(([id, strain, brand, category, package_g, url]) => ({
+    id, strain, brand, category, package_g, product_name: strain,
+    retailer_id: id, retailer: 'Store ' + id, price: 30,
+    url: url || 'https://example.com/products/' + id,
+    ...(category === 'Concentrates' && {reviewed_identity: true, extract_type: 'Resin'}),
+  }));
+  const {catalog} = mergeCatalog({
+    catalog: rows, retailers: [], brands: ['Budget Budz', 'Minny Grown', "D'Ope"].map(name => ({name})),
+  }, {retailers: [], brands: [], strains: [], offers: []});
+  const groups = model.groupOffers(catalog);
+  const byName = new Map(groups.map(group => [group.strain, group.offers]));
+  assert.equal(groups.length, 5);
+  assert.deepEqual(byName.get('Cheddar Cheese').map(offer => offer.id), ['cheddar', 'cheeze', 'legacy-cheeze']);
+  assert.deepEqual(byName.get('Bourbon Berry x Whiskey Zulu').map(offer => offer.id), ['whisky', 'whiskey']);
+  assert.deepEqual(byName.get(cereal).map(offer => offer.id), ['cereal-x', 'cereal-times']);
+  assert.equal(byName.get('Blackberry Fire')[0].displayBrand, 'Budget Budz');
+  const [offer] = byName.get('Banjerine');
+  assert.deepEqual([offer.displayType, model.extractTypeOf(offer).category, offer.strain_type, offer.pack.total],
+    ['Vape', 'Resin', 'Sativa', 1]);
+});

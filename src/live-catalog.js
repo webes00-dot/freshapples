@@ -90,23 +90,24 @@ function directoryIndex(rows, nameField) {
 }
 
 function strainDirectory(rows, entityAliases) {
-  const canonical = new Map(rows.map(row => [normalize(row.canonical_name), row]));
+  const strainKey = name => normalize(String(name ?? '').replace(/\s+×\s+/g, ' x '));
+  const canonical = new Map(rows.map(row => [strainKey(row.canonical_name), row]));
   const alternates = new Map();
   function addAlias(name, row) {
-    const key = normalize(name);
-    if (!key || key === normalize(row.canonical_name)) return;
+    const key = strainKey(name);
+    if (!key || key === strainKey(row.canonical_name)) return;
     alternates.set(key, alternates.has(key) && alternates.get(key) !== row ? null : row);
   }
   for (const row of rows) {
     for (const name of aliases(row.aliases)) addAlias(name, row);
   }
   for (const alias of entityAliases) {
-    const row = canonical.get(normalize(alias.canonical_name));
+    const row = canonical.get(strainKey(alias.canonical_name));
     if (alias.entity_type === 'strain' && row) addAlias(alias.observed_name, row);
   }
 
   for (const [name, canonicalName] of Object.entries(menuStrainAliases)) {
-    const key = normalize(canonicalName);
+    const key = strainKey(canonicalName);
     if (!canonical.has(key)) canonical.set(key, {canonical_name: canonicalName});
     addAlias(name, canonical.get(key));
   }
@@ -119,7 +120,7 @@ function strainDirectory(rows, entityAliases) {
     compact.set(key, compact.has(key) && compact.get(key) !== row ? null : row);
   }
   return name => {
-    const key = normalize(name);
+    const key = strainKey(name);
     return exact(key) ?? compact.get(key.replaceAll(' ', ''));
   };
 }

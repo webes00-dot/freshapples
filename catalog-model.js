@@ -739,7 +739,7 @@ const hardwareHeading=/^(?:all[- ]in[- ]one|aio)(?:\s+vape)?\s*[-–—:]?$/i;
 const badderHeadingPrefix=/^[\s–—-]*(?:\d*\.?\d+\s*g(?:m|rams?)?\s+)?(?:(?:live|cured)\s+)?(?:badder|budder)\s*[-–—:|]\s*(?=\S)/i;
 function canonicalListingHeading(value){
  const name=String(value||"").trim().replace(strainTypeSuffix,"")
-  .replace(/\s+pre[- ]?rolls?[- ](?:ix|x)$/i,"").replace(badderHeadingPrefix,"").trim();
+  .replace(/\s+pre[- ]?rolls?[- ](?:ix|x)$/i,"").replace(badderHeadingPrefix,"").replace(/\s+[x×]\s+/gi," x ").trim();
  if(/^(?:gg\s*#?\s*4|gorilla\s+glue(?:\s*#?\s*4)?)$/i.test(name))return "Gorilla Glue #4";
  if(/^orangade$/i.test(name))return "Orangeade";
  if(/^apex\s+oranges?$/i.test(name))return "Apex Orange";
@@ -769,7 +769,7 @@ function baseEnriched(o){
 }
 function isValidDisplayStrain(s){
  // "Rewind" is a brand label, never a standalone cultivar heading.
- if(/^rewind$/i.test(String(s||'').trim()))return false;
+ if(/^(?:rewind|best[- ]seller)$/i.test(String(s||'').trim()))return false;
  const name=String(s||"").trim();
  // A reversed producer name is not a verified cultivar. Keep the offer in
  // the catalog for editorial review but do not invent a public strain card.
