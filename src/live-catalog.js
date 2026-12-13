@@ -348,6 +348,14 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
     }
   }
 
+  function reviewedRetailerFields(url) {
+    const identity = reviewedMenuIdentity(url);
+    const retailer = catalogRetailers.get(identity?.retailer_id);
+    return retailer ? {
+      retailer_id: identity.retailer_id, retailer: retailer.name, address: retailer.address, city: identity.city,
+    } : {};
+  }
+
   function enrich(offer) {
     const retailer = catalogRetailers.get(offer.retailer_id);
     const reviewedIdentity = reviewedMenuIdentity(offer.url) || catalogModel.auroraResinIdentity(offer);
@@ -409,7 +417,8 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
     const {grams, reasons} = offerQuality({...offer, raw_source: rawSource});
     return reasons.length ? null : grams === null ? offer : {...offer, package_g: grams};
   }
-  for (const entry of snapshot.catalog) {
+  for (const archived of snapshot.catalog) {
+    const entry = {...archived, ...reviewedRetailerFields(archived.url)};
     if (isExcludedOffer(entry) || retired.has(catalogLinkKey(entry.url)) || retailerClosure(entry) || catalogModel.isTincture(entry)) continue;
     const enriched = enrich(entry);
     const offer = validated(enriched, entry.raw_source);
@@ -426,8 +435,14 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
   }
   for (const row of offers) {
     const offer = JSON.parse(row.public_json);
-    if (isExcludedOffer(offer) || retired.has(catalogLinkKey(row.source_url)) ||
-        retailerClosure({...offer, url: row.source_url}) || catalogModel.isTincture(offer)) continue;
+    const location = reviewedRetailerFields(row.source_url);
+    const source = {
+      ...offer, ...location, url: row.source_url,
+      store_id: location.retailer_id || offer.store_id,
+      retailer_key: location.retailer_id || row.retailer_key,
+    };
+    if (isExcludedOffer(source) || retired.has(catalogLinkKey(row.source_url)) ||
+        retailerClosure(source) || catalogModel.isTincture(offer)) continue;
     const enriched = enrich({
       id: offer.id, retailer_id: offer.store_id, retailer: offer.retailer,
       strain: offer.strain || offer.product_name, brand: offer.brand || '',
@@ -436,9 +451,10 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
       url: row.source_url, source_id: offer.source_id, availability_status: 'listed',
       ...reviewedListingFields(offer),
       ...scannerObservation(row, offer),
+      ...location,
     });
     const product = validated(enriched, offer.raw_source);
-    if (withheld({...offer, retailer_key: row.retailer_key}, product || enriched, row.offer_key) || !product) continue;
+    if (withheld(source, product || enriched, row.offer_key) || !product) continue;
     const key = listingKey(product);
     const index = productKeys.get(key);
     if (Number.isInteger(index)) {

@@ -326,16 +326,20 @@ test('a weighted badder descriptor does not become the strain heading', () => {
   assert.equal(model.canonicalListingHeading('Buttery Tartz'), 'Buttery Tartz');
 });
 
-test('Munch Cap Junky uses the confirmed RCWM brand across snapshot and scanner', () => {
+test('Munch Cap Junky keeps the confirmed RCWM brand and Hinckley retailer across rescans', () => {
   const url = 'https://www.leafly.com/dispensary-info/munch-cannabis-co/p/652646620/cap-junky-1-gram-pre-roll?variant=3509068411';
+  const munch = {license_id: 'MICRO-L24-000028-02-AUR', display_name: 'Munch Cannabis Company',
+    address: '25246 Rice Road Hinckley MN 55037'};
+  const munchiez = {license_id: 'MICRO-L25-000977-01-AUR', display_name: 'MUNCHIEZ CANNABIS MN',
+    address: '1670 White Bear Avenue N Saint Paul MN 55106'};
   const archived = {
-    id: 'auto-2da0ee0c13beea46bd', retailer_id: 'munch', retailer: 'Munch Cannabis Co',
+    id: 'auto-2da0ee0c13beea46bd', retailer_id: munchiez.license_id, retailer: munchiez.display_name, city: 'Saint Paul',
     product_name: 'Cap Junky', strain: 'Cap Junky', master_strain: 'Cap Junky', brand: '',
     category: 'Preroll', package_g: 1, price: 14, url, reviewed_identity: true,
     checked_at: '2026-11-20T15:02:42Z',
   };
   const observed = {
-    id: 'rescanned', store_id: 'munch', retailer: archived.retailer, product_name: archived.product_name,
+    id: 'rescanned', store_id: munchiez.license_id, retailer: archived.retailer, product_name: archived.product_name,
     strain: archived.strain, brand: 'Weed', category: archived.category, package_g: 1,
   };
   const source_url = url.replace('www.leafly.com', 'leafly.com').replace('cap-junky-1-gram-pre-roll', 'renamed');
@@ -343,11 +347,15 @@ test('Munch Cap Junky uses the confirmed RCWM brand across snapshot and scanner'
     brands: [], retailers: [], catalog: [
       archived, {...archived, id: 'different-variant', url: url.replace('3509068411', '999')},
     ],
-  }, {retailers: [], brands: [], strains: [], offers: [{
-    source_url, observed_at: '2026-12-13T15:00:00Z', price_cents: 1500, public_json: JSON.stringify(observed),
+  }, {retailers: [munch, munchiez], brands: [], strains: [], offers: [{
+    retailer_key: munchiez.license_id, source_url, observed_at: '2026-12-13T15:00:00Z', price_cents: 1500, public_json: JSON.stringify(observed),
   }]});
   assert.deepEqual(catalog.map(({id, brand, price}) => [id, brand, price]), [
     [archived.id, 'Redwood County Weed Management', 15], ['different-variant', '', 14],
+  ]);
+  assert.deepEqual(catalog.map(({retailer_id, retailer, city, address}) => [retailer_id, retailer, city, address]), [
+    [munch.license_id, munch.display_name, 'Hinckley', munch.address],
+    [munchiez.license_id, munchiez.display_name, 'Saint Paul', munchiez.address],
   ]);
   assert.equal(model.enriched(catalog[0]).displayBrand, 'Redwood County Weed Management');
   assert.equal(model.enriched(catalog[0]).displayType, 'Preroll');
