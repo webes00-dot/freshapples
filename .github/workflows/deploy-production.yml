@@ -33,7 +33,7 @@ jobs:
       - name: Build storefront
         run: bash build.sh
       - name: Verify catalog identities before publishing
-        run: node --test collector/tests/menu-title.test.mjs
+        run: node --test collector/tests/menu-title.test.mjs collector/tests/catalog-publication.test.mjs
       - name: Deploy production Worker
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
