@@ -104,55 +104,72 @@
       "month": "2026-08",
       "category": "Concentrates",
       "price_per_gram": 60,
-      "source": "MNtrees Minneapolis reference"
+      "source": "MNtrees Minneapolis reference",
+      "archived_aggregate": true
     },
     {
       "month": "2026-08",
       "category": "Flower",
       "price_per_gram": 13.71,
-      "source": "MNtrees Minneapolis reference"
+      "source": "MNtrees Minneapolis reference",
+      "archived_aggregate": true
     },
     {
       "month": "2026-08",
       "category": "Pre-rolls",
       "price_per_gram": 17,
-      "source": "MNtrees Minneapolis reference"
+      "source": "MNtrees Minneapolis reference",
+      "archived_aggregate": true
+    },
+    {
+      "month": "2026-09",
+      "category": "Flower",
+      "price_per_gram": 14.28,
+      "original_eighth_price": 49.97,
+      "source": "Twin City Cannabis median eighth price",
+      "url": "https://twincitycannabis.com/blog/minnesota-cannabis-numbers-september-2026/"
     },
     {
       "month": "2026-10",
       "category": "Concentrates",
       "price_per_gram": 76,
-      "source": "MNtrees matched market median"
+      "source": "MNtrees matched market median",
+      "archived_aggregate": true
     },
     {
       "month": "2026-10",
       "category": "Flower",
       "price_per_gram": 12.57,
-      "source": "MNtrees matched market median"
+      "source": "MNtrees matched market median",
+      "archived_aggregate": true
     },
     {
       "month": "2026-10",
       "category": "Pre-rolls",
       "price_per_gram": 16,
-      "source": "MNtrees matched market median"
+      "source": "MNtrees matched market median",
+      "archived_aggregate": true
     },
     {
       "month": "2026-11",
       "category": "Concentrates",
       "price_per_gram": 76,
-      "source": "MNtrees matched market median"
+      "source": "MNtrees matched market median",
+      "archived_aggregate": true
     },
     {
       "month": "2026-11",
       "category": "Flower",
       "price_per_gram": 12.72,
-      "source": "MNtrees matched market median"
+      "source": "MNtrees matched market median",
+      "archived_aggregate": true
     },
     {
       "month": "2026-11",
       "category": "Pre-rolls",
       "price_per_gram": 16,
-      "source": "MNtrees matched market median"
+      "source": "MNtrees matched market median",
+      "archived_aggregate": true
     }
   ]
 }

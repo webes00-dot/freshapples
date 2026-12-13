@@ -156,11 +156,21 @@ test('linked product IDs and legacy alias candidates are checked before publicat
   assert.equal(rules.offerHidden({advertised_brand:'Visible Grower'}),false);
 });
 
-test('untraceable old market aggregates are withheld while an exclusion is active', () => {
-  const external={source:'External report',url:'https://example.com/reference',price_per_gram:12};
-  const monthly={observations:[external,{source:'MNtrees matched market median',price_per_gram:9}]};
-  assert.equal(filterMarketHistory('/data/market-price-monthly.json',monthly,0),monthly);
-  assert.deepEqual(filterMarketHistory('/data/market-price-monthly.json',monthly,1).observations,[external]);
+test('publication exclusions preserve archived monthly aggregates and external references', () => {
+  const external = {source: 'External report', url: 'https://example.com/reference', price_per_gram: 12};
+  const unreviewed = {source: 'MNtrees matched market median', price_per_gram: 9};
+  const archived = {...unreviewed, archived_aggregate: true};
+  const path = '/data/market-price-monthly.json';
+  const monthly = {observations: [external, unreviewed, archived]};
+  assert.equal(filterMarketHistory(path, monthly, 0), monthly);
+  assert.deepEqual(filterMarketHistory(path, monthly, 1).observations, [external, archived]);
+
+  const saved = JSON.parse(readFileSync(new URL('../../data/market-price-monthly.json', import.meta.url)));
+  const flower = filterMarketHistory(path, saved, 1).observations.filter(row =>
+    row.category === 'Flower' && /^2026-(08|09|10)$/.test(row.month));
+  assert.deepEqual(flower.map(row => [row.month, row.price_per_gram]), [
+    ['2026-08', 13.71], ['2026-09', 14.28], ['2026-10', 12.57],
+  ]);
   assert.deepEqual(filterMarketHistory('/data/market-price-history.json',{days:{saved:1},version:1},1),{days:{},version:1});
 });
 

@@ -82,15 +82,25 @@
       text(col, bottom + 24, monthLabel(month), {'text-anchor': month === first ? 'start' : 'middle'});
     }
 
-    const d = points.map(({month, price, source}, index) => {
+    const coordinates = point => x(point.month).toFixed(2) + ',' + y(point.price).toFixed(2);
+    const sourceChanges = [];
+    const d = points.map((point, index) => {
       const previous = points[index - 1];
-      const connected = previous && previous.month === month - 1 && previous.source === source;
-      return (connected ? 'L' : 'M') + x(month).toFixed(2) + ',' + y(price).toFixed(2);
+      if (!previous || previous.month !== point.month - 1) return 'M' + coordinates(point);
+      if (previous.source === point.source) return 'L' + coordinates(point);
+      sourceChanges.push('M' + coordinates(previous) + 'L' + coordinates(point));
+      return 'M' + coordinates(point);
     }).join(' ');
     svgElement(svg, 'path', {
       d, fill: 'none', stroke: color, 'stroke-width': 3,
       'stroke-linecap': 'round', 'stroke-linejoin': 'round'
     });
+    if (sourceChanges.length) {
+      svgElement(svg, 'path', {
+        d: sourceChanges.join(' '), fill: 'none', stroke: color,
+        'stroke-width': 2, 'stroke-dasharray': '4 4'
+      });
+    }
     for (const {month, price, source, offers} of points) {
       const dot = svgElement(svg, 'circle', {
         cx: x(month), cy: y(price), r: 4.5, fill: '#fff', stroke: color, 'stroke-width': 2

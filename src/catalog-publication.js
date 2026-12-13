@@ -113,10 +113,12 @@ export const publicationQueries = [
 
 export function filterMarketHistory(path, data, hasHidden) {
   if (!hasHidden) return data;
-  // Old MNtrees summaries have no observation identities to recompute them.
-  // Source-linked external reference prices are published independently.
+  // Daily summaries cannot be recalculated under the current listing exclusions.
+  // Explicitly archived monthly aggregates and external references stand on their own.
   if (path.endsWith('/market-price-history.json')) return {...data, days: {}};
-  return {...data, observations: (data.observations || []).filter(row => row.url && !/^mntrees\b/i.test(row.source || ''))};
+  const observations = (data.observations || []).filter(row => row.archived_aggregate === true ||
+    (row.url && !/^mntrees\b/i.test(row.source || '')));
+  return {...data, observations};
 }
 
 export async function loadPublicationRules(env, request) {
