@@ -12,7 +12,8 @@ test('retire exact misleading historical offers without hiding newer or unrelate
   const replacement = snapshot.catalog.find(row => row.id === 'lacanna-4295753640');
   const sameDnaMenu = snapshot.catalog.find(row => row.id === 'thc-mn-a6b55ea65d979d105e');
   assert.ok(sameDnaMenu);
-  const historic = sourceRows[0];
+  const historic = sourceRows.find(row => row.id === 'thc-mn-41eed217d91ae68f3b');
+  assert.ok(historic?.source_product_id, 'The retired DNA Apple Fritter offer must have a source product ID');
   const laterVerifiedProduct = {
     ...historic, id: 'new-first-party-observation', source_product_id: 'verified-separate-product',
     category: 'Preroll', package_g: 1, product_name: historic.strain + ' 1g Preroll',
