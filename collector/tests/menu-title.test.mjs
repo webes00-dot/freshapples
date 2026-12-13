@@ -390,3 +390,30 @@ test('Highnorth Atlas menu renames keep one offer for the reviewed Flowhub varia
     ['Atlas', 'Dizgo Collective', 'Preroll', 0.7, 8.11, latest.source_url]);
   assert.equal(catalog[1].reviewed_identity, undefined);
 });
+
+test('D’Ope Aurora blend names share one resin card without merging other products', () => {
+  const base = {brand: "D'Ope", category: 'Concentrates', package_g: 1, price: 60};
+  const rows = [
+    {...base, id: 'blend', strain: 'Aurora Blend', product_name: 'Aurora Blend',
+      retailer: 'Tranquil Gardens', url: 'https://example.com/product/aurora-blend'},
+    {...base, id: 'cannabis-blend', strain: 'Aurora Cannabis Blend', product_name: 'Aurora Cannabis Blend Badder',
+      retailer: 'The Stash & Co', url: 'https://example.com/product/aurora-cannabis-blend'},
+    {...base, id: 'mix-1', strain: 'Aurora Mix', product_variant: '#1',
+      retailer: 'Aurora Cannabis', url: 'https://example.com/menu'},
+    {...base, id: 'mix-2', strain: 'Aurora Mix', product_variant: '#2',
+      retailer: 'Aurora Cannabis', url: 'https://example.com/menu'},
+  ];
+  const other = {...base, id: 'other', strain: 'Zkittles × Yellow Zushi / Aurora Mix',
+    product_name: 'Zkittles × Yellow Zushi / Aurora Mix', retailer: 'The Stash & Co'};
+  const groups = model.groupOffers([...rows, other]);
+  const aurora = groups.find(group => group.strain === 'Aurora Mix');
+  assert.equal(groups.length, 2);
+  assert.equal(aurora.offers.length, 4);
+  assert.deepEqual([...new Set(aurora.offers.map(row => model.extractTypeOf(row).category))], ['Resin']);
+  assert.equal(model.auroraResinIdentity(other), null);
+
+  const published = mergeCatalog({catalog: rows, retailers: [], brands: []},
+    {retailers: [], brands: [], strains: [], offers: []}).catalog;
+  assert.equal(published.length, 4);
+  assert.ok(published.every(row => row.menu_strain === 'Aurora Mix' && row.extract_type === 'Resin'));
+});

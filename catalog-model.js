@@ -51,8 +51,17 @@ function extractCategoriesIn(label){
  const text=simplify(label);
  return extractPriceCategories.filter(category=>extractPatterns[category].test(text));
 }
+function auroraResinIdentity(offer, form=typeOf(offer)){
+ if(form!=="Concentrates"||canonicalBrand(offer.menu_brand||offer.brand||offer.brand_family)!=="D'Ope")return null;
+ const heading=/^aurora (?:cannabis )?(?:blend|mix)$/;
+ const title=/^(?:d ope(?: cannabis)? )?aurora (?:cannabis )?(?:blend|mix)(?: (?:[12]|1 ?g|terp|badder|cured|live|resin|dabs))*$/;
+ const named=[offer.strain,offer.master_strain,offer.menu_strain,offer.product_family].some(label=>heading.test(simplify(label)));
+ if(!named&&!title.test(simplify(offer.product_name)))return null;
+ return {strain:"Aurora Mix",brand:"D'Ope",extract_type:"Resin"};
+}
 function extractTypeOf(offer, form=typeOf(offer)){
  if(form!=="Vape"&&form!=="Concentrates")return null;
+ if(auroraResinIdentity(offer,form))return {category:"Resin",inferred:false};
  if(simplify(offer.extract_type)==="unspecified")return null;
  const declared=extractCategoriesIn(offer.extract_type);
  if(declared.length===1)return {category:declared[0],inferred:false};
@@ -739,7 +748,9 @@ function canonicalListingHeading(value){
 }
 function enriched(o){
  const offer=baseEnriched(o);
- return {...offer,displayStrain:canonicalListingHeading(offer.displayStrain)};
+ const aurora=auroraResinIdentity(o,offer.displayType);
+ return aurora ? {...offer,displayStrain:aurora.strain,extract_type:aurora.extract_type}
+  : {...offer,displayStrain:canonicalListingHeading(offer.displayStrain)};
 }
 function baseEnriched(o){
  if(isTwinCitiesGreenDiesel(o))return {...o,displayStrain:"Green Diesel",displayType:typeOf(o),pack:packOf(o),
@@ -1049,7 +1060,7 @@ function groupOffers(input){
   // not create duplicate cards when an approved alias already exists.
   if(original.menu_strain)o.displayStrain=original.menu_strain;
   if(original.menu_brand)o.displayBrand=canonicalBrand(original.menu_brand);
-  o.displayStrain=canonicalPublishedHeading(canonicalListingHeading(o.displayStrain));
+  o.displayStrain=auroraResinIdentity(original,o.displayType)?.strain || canonicalPublishedHeading(canonicalListingHeading(o.displayStrain));
   if(!isValidDisplayStrain(o.displayStrain))continue;
   // Keep the owner-approved comparison grouping after all source name overrides.
   const skywalkerVariant=canonicalSkywalker(o.displayStrain);
@@ -1092,5 +1103,5 @@ function groupOffers(input){
  }
  return [...byKey.values()].sort((a,b)=>a.strain.localeCompare(b.strain)||a.brand.localeCompare(b.brand)||a.type.localeCompare(b.type));
 }
-return {typeOf,extractTypeOf,extractCategoriesIn,extractFormOf,productFormFilters,matchesTypeFilter,offerTypeLabel,priceCategoryOf,extractPriceCategories,packOf,halfGramFivePack,northparkPrerollPack,hasUnverifiedProductForm,renderedDecimalWeight,filterSize,cleanStrain,canonicalBrand,canonicalListingHeading,menuStrainType,enriched,groupOffers,priceComparisonMinimums,rankPriceCaptures,isTincture};
+return {typeOf,auroraResinIdentity,extractTypeOf,extractCategoriesIn,extractFormOf,productFormFilters,matchesTypeFilter,offerTypeLabel,priceCategoryOf,extractPriceCategories,packOf,halfGramFivePack,northparkPrerollPack,hasUnverifiedProductForm,renderedDecimalWeight,filterSize,cleanStrain,canonicalBrand,canonicalListingHeading,menuStrainType,enriched,groupOffers,priceComparisonMinimums,rankPriceCaptures,isTincture};
 });

@@ -314,7 +314,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
 
   function enrich(offer) {
     const retailer = catalogRetailers.get(offer.retailer_id);
-    const reviewedIdentity = reviewedMenuIdentity(offer.url);
+    const reviewedIdentity = reviewedMenuIdentity(offer.url) || catalogModel.auroraResinIdentity(offer);
     const reviewedPack = catalogModel.northparkPrerollPack(offer);
     const brand = findBrand(reviewedIdentity?.brand || offer.brand_family) || findBrand(offer.brand);
     const keepReviewedFields = reviewed(offer) && !reviewedIdentity;
@@ -341,6 +341,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
         brand: isNorthpark ? 'Northpark Cannabis' : displayBrand,
         brand_family: isNorthpark ? 'Northpark Cannabis' : keepReviewedFields ? offer.brand_family : reviewedIdentity && brand ? brand.canonical_name : menuIdentity?.brand || brand?.canonical_name,
         parent_company: reviewedIdentity?.parent_company,
+        extract_type: reviewedIdentity?.extract_type,
         menu_strain: menuIdentity?.strain,
         product_variant: offer.product_variant || variant,
         menu_brand: isNorthpark ? 'Northpark Cannabis' : (keepReviewedFields && offer.menu_brand) || menuIdentity?.brand || (!keepReviewedFields && brand && normalize(offer.brand) !== normalize(brand.canonical_name)
