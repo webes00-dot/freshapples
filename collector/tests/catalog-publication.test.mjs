@@ -86,6 +86,34 @@ test('master-card publication uses merged records and sends unmatched listings t
   }
 });
 
+test('legacy location links use the correct store and edibles stay out of both publication and review', () => {
+  const archived = {...snapshot.catalog[0], retailer_id: '', retailer: 'Pot Mamas — Mendota Heights',
+    url: 'https://shop.pot-mamas.com/mendota-heights/'};
+  const gummyGas = {...archived, id: 'gummy-gas', strain: 'Gummy Gas', product_name: 'Gummy Gas Flower'};
+  const gummy = {...archived, id: 'gummy', category: 'Edible', strain: 'Fruit Chews'};
+  const menuGummy = {...archived, id: 'category-url', url: 'https://example.com/rec/low-potency-edibles/pdp/fruit-gummies/abc'};
+  const mislabeledGummy = {...archived, id: 'mislabeled-edible', product_name: 'Fruit Gummies 10 mg'};
+  const sibling = {...archived, id: 'wrong-url', url: 'https://shop.pot-mamas.com/edina/'};
+  const scannedGummy = {...fresh, source_url: 'https://example.com/products/cola', public_json: JSON.stringify({
+    id: 'scanned-gummy', store_id: 'DIS-L25-000045-02-AUR', retailer: 'Pot Mamas', product_form: 'THC Beverage',
+    brand: 'Legacy Grower', strain: 'Cola', product_name: 'Cola', category: 'Concentrates', package_g: 3.5,
+  })};
+  const missing = [];
+  const {catalog} = mergeCatalog({...snapshot, catalog: [archived, gummyGas, gummy, menuGummy, mislabeledGummy, sibling]}, {
+    ...base,
+    offers: [scannedGummy],
+    strains: [...base.strains, {canonical_name: 'Gummy Gas'}],
+    retailers: [{id: 1, license_id: 'DIS-L25-000045-01-AUR', display_name: 'Pot Mamas'},
+      {id: 2, license_id: 'DIS-L25-000045-02-AUR', display_name: 'Pot Mamas'}],
+    masterCards: {missing: ({offer}) => missing.push(offer.id)},
+  });
+  assert.deepEqual(catalog.map(row => [row.id, row.retailer_id, row.master_strain]), [
+    ['a', 'DIS-L25-000045-02-AUR', 'Cultivar A'],
+    ['gummy-gas', 'DIS-L25-000045-02-AUR', 'Gummy Gas'],
+  ]);
+  assert.deepEqual(missing, ['wrong-url']);
+});
+
 test('scanner reconciliation creates editable rows once and keeps deleted cards suppressed', async () => {
   const db = new DatabaseSync(':memory:');
   db.exec(`

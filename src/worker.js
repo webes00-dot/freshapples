@@ -2,6 +2,7 @@ import { ingestScannerOffers, scannerRun } from './scanner-ingest.js';
 import { publishScanStatus, publishedScanStatus } from './scan-status.js';
 import { scannerEntities } from './scanner-entities.js';
 import { liveCatalog } from './live-catalog.js';
+import { isEdibleOffer } from './offer-quality.js';
 import { reconcileMasterCards } from './master-cards.js';
 import { loadPublicationRules, publicationAsset, publicationState } from './catalog-publication.js';
 import { retireScannerLinks } from './scanner-retired-links.js';
@@ -149,7 +150,7 @@ export default {
       const result = await env.CATALOG_DB.prepare(
         "SELECT p.source_key AS id, r.display_name AS retailer, COALESCE(s.canonical_name, json_extract(p.raw_json, '$[10]')) AS strain, COALESCE(b.canonical_name, json_extract(p.raw_json, '$[11]')) AS brand, json_extract(p.raw_json, '$[5]') AS category, CAST(json_extract(p.raw_json, '$[6]') AS REAL) AS grams, CAST(json_extract(p.raw_json, '$[7]') AS REAL) AS price, json_extract(p.raw_json, '$[8]') AS url FROM products p JOIN retailers r ON r.id = p.retailer_id LEFT JOIN strains s ON s.id = p.canonical_strain_id LEFT JOIN brands b ON b.id = p.brand_id WHERE p.source_key LIKE 'scanner:%' AND r.do_not_publish = 0 AND coalesce(s.do_not_publish, 0) = 0 AND coalesce(b.do_not_publish, 0) = 0 ORDER BY p.id"
       ).all();
-      let products = result.results || [];
+      let products = (result.results || []).filter(row => !isEdibleOffer(row));
       if ((await env.CATALOG_DB.prepare(publicationState).first()).has_hidden) {
         const rules = await loadPublicationRules(env, request);
         products = products.filter(row => !rules.offerHidden(row));
