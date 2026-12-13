@@ -29,6 +29,7 @@ def scan_menu(url, settings, retailer, license_id, checked_at):
                  "connection": "failed", "count": 0, "error": "invalid_configuration"}], []
     base = f"{menu.scheme}://{menu.netloc}{menu.path.rstrip('/')}"
     endpoint = f"{menu.scheme}://{menu.netloc}/api-0/graphql"
+    listing_url = settings.get("listing_url")
     statuses, offers = [], []
     for dutchie_type in settings.get("categories", []):
         if dutchie_type not in CATEGORIES:
@@ -44,7 +45,7 @@ def scan_menu(url, settings, retailer, license_id, checked_at):
             while True:
                 result = fetch_page(endpoint, referer, store_id, dutchie_type, page)
                 batch.extend(product_offers(result["products"], base, store_id, dutchie_type,
-                                            retailer, license_id, category, checked_at))
+                                            retailer, license_id, category, checked_at, listing_url))
                 page += 1
                 if page >= result["queryInfo"]["totalPages"]:
                     break
@@ -97,7 +98,8 @@ def fetch_page(endpoint, referer, store_id, category, page):
     return payload["data"]["filteredProducts"]
 
 
-def product_offers(products, base, store_id, dutchie_type, retailer, license_id, category, checked_at):
+def product_offers(products, base, store_id, dutchie_type, retailer, license_id, category, checked_at,
+                   listing_url=None):
     for product in products:
         name, slug, source = (product.get(field) for field in ("Name", "cName", "_id"))
         if (product.get("DispensaryID") != store_id or product.get("type") != dutchie_type
@@ -116,15 +118,16 @@ def product_offers(products, base, store_id, dutchie_type, retailer, license_id,
             source_id = f"{source}:{label}"
             identity = f"{license_id}|{source_id}"
             brand = product.get("brandName") or ""
+            product_url = f"{base}/product/{slug}"
             yield {
                 "id": hashlib.sha256(identity.encode()).hexdigest()[:20],
                 "retailer": retailer, "store_id": license_id, "source_id": source_id,
                 "product_name": title, "brand": brand, "observed_brand": brand, "strain": "",
                 "category": category, "package_g": grams, "price": price,
-                "url": f"{base}/product/{slug}", "checked_at": checked_at,
+                "url": listing_url or product_url, "checked_at": checked_at,
                 "source_method": "dutchie_menu", "weight_status": "advertised_variant",
                 "stock_status": "not_verified",
                 "raw_source": {"title": title, "observed_title": name,
                                "weight_label": label, "observed_price": price,
-                               "variant_id": source_id},
+                               "variant_id": source_id, "product_url": product_url},
             }
