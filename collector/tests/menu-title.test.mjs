@@ -514,3 +514,38 @@ test('badges, brand and weight labels, and cross spellings stay out of public st
   assert.deepEqual([offer.displayType, model.extractTypeOf(offer).category, offer.strain_type, offer.pack.total],
     ['Vape', 'Resin', 'Sativa', 1]);
 });
+
+test('Cloudberry keeps the reviewed vape line and Dulche de Fresa uses the established strain alias', () => {
+  const leafly = 'https://www.leafly.com/dispensary-info/the-stash-co----minnesota-/p/';
+  const variants = [
+    ['voyager', 'Cloud Berry', 'Moonwake Junction Cloud Berry | 1g | Disposable', 'Moonwake Junction', 'Vape', 1,
+      'https://voyager-mankato.dispensary.shop/rec/vapes/pdp/cloud-berry/v/3179d5d2-2622-40ad-be34-da7723495bfe'],
+    ['stash', 'Cloudberry', 'Moon Wake Junction - Cloudberry Live Resin Disposable Vape', 'Moon Wake Junction', 'Vape', 1,
+      leafly + '654638532/cloudberry?variant=3548209244'],
+    ['dulce', 'Dulce de Fresa', 'Marawanna Dulce de Fresa Live Rosin', 'Marawanna', 'Concentrates', 0.5,
+      'https://example.com/products/dulce'],
+    ['dulche', 'Dulche De Fresa', 'Marawanna - Dulche De Fresa Live Rosin', 'Marawanna', 'Concentrates', 0.5,
+      leafly + '652474474/marawanna-dulche-de-fresa-live-rosin?variant=3494919213'],
+  ];
+  const offers = variants.map(([id, strain, product_name, brand, category, package_g, source_url]) => ({
+    source_url, price_cents: 4000, public_json: JSON.stringify({
+      id, retailer: id, store_id: id, strain, product_name, brand, category, package_g,
+    }),
+  }));
+  const {catalog} = mergeCatalog({catalog: [], retailers: [], brands: []}, {
+    retailers: [], strains: [], brands: [{canonical_name: 'Verist Fields', aliases: 'Moonwake Junction, Moon Wake Junction'}],
+    offers,
+  });
+  const groups = model.groupOffers(catalog);
+  assert.deepEqual(groups.map(group => [group.strain, group.offers.length]), [['Cloudberry', 2], ['Dulce de Fresa', 2]]);
+  for (const offer of groups[0].offers) {
+    assert.equal(offer.displayBrand, 'Moon Wake Junction');
+    assert.equal(offer.parent_company, 'Verist Fields');
+    assert.deepEqual(model.extractTypeOf(offer), {category: 'Resin', inferred: false});
+    assert.equal(offer.pack.total, 1);
+  }
+  for (const offer of groups[1].offers) {
+    assert.equal(model.extractTypeOf(offer).category, 'Rosin');
+    assert.equal(offer.pack.total, 0.5);
+  }
+});
