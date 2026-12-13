@@ -708,7 +708,7 @@ function canonicalBrand(name){
  if(key==="nativecare"||key==="native care")return "Native Care";
  if(key==="avio"||key==="avion")return "Avio";
  if(key==="marawanna")return "Marawanna";
- if(/^(trailhead|trailhead cannabis|trailhead cannabis company|trailhead farms)$/.test(key))return "Trailhead Cannabis";
+ if(/^(trailhead|trailhead cannabis(?: co| company)?|trailhead farms)$/.test(key))return "Trailhead Cannabis";
  if(key==="campfire"||key==="campfire cannabis")return "Campfire Cannabis";
  if(key==="redwood"||key==="redwood county weed management")return "Redwood County Weed Management";
  if(key==="unwind cultivation"||key==="unwind")return "Unwind";

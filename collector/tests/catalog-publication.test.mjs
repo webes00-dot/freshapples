@@ -114,14 +114,14 @@ test('legacy location links use the correct store and edibles stay out of both p
   assert.deepEqual(missing, ['wrong-url']);
 });
 
-test('scanner reconciliation creates editable rows once and keeps deleted cards suppressed', async () => {
+test('scanner reconciliation creates brand cards but never turns menu names into master strains', async () => {
   const db = new DatabaseSync(':memory:');
   db.exec(`
     CREATE TABLE catalog_entity_deletions(entity_type TEXT, entity_key TEXT COLLATE NOCASE, aliases TEXT);
     CREATE TABLE strains(canonical_name TEXT UNIQUE COLLATE NOCASE, review_status TEXT, raw_json TEXT);
     CREATE TABLE brands(canonical_name TEXT UNIQUE COLLATE NOCASE, research_status TEXT, raw_json TEXT);
     CREATE TABLE review_queue(entity_type TEXT, entity_key TEXT, reason TEXT, payload_json TEXT);
-    INSERT INTO catalog_entity_deletions VALUES ('strain', 'Cultivar B', 'Former Cultivar B');
+    INSERT INTO strains VALUES ('Cultivar A', 'Source profile reviewed', '{}');
   `);
   const prepare = (sql, params = []) => ({sql, params,
     bind: (...params) => prepare(sql, params), all: () => ({results: db.prepare(sql).all(...params)})});
@@ -138,10 +138,10 @@ test('scanner reconciliation creates editable rows once and keeps deleted cards 
   const env = {CATALOG_DB: {prepare, batch}, ASSETS: {fetch: async () => Response.json(snapshot)}};
   const run = async (dryRun = false) => (await reconcileMasterCards(new Request(url), env, {dryRun})).json();
   assert.equal((await run(true)).created, 0);
-  assert.equal((await run()).created, 3);
+  assert.equal((await run()).created, 2);
   assert.equal((await run()).created, 0);
   assert.deepEqual(db.prepare('SELECT canonical_name, review_status FROM strains').all().map(Object.values),
-    [['Cultivar A', 'needs_review']]);
+    [['Cultivar A', 'Source profile reviewed']]);
   assert.deepEqual(db.prepare('SELECT canonical_name FROM brands ORDER BY canonical_name').all().map(Object.values),
     [['Named Cultivator'], ['Visible Grower']]);
 });

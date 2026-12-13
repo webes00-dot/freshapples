@@ -40,6 +40,34 @@ test('Northpark mini preroll pack belongs to the existing Fog Dog master', () =>
   assert.equal(model.canonicalListingHeading('Fog Dog 10pk Mini', 'Flower'), 'Fog Dog 10pk Mini');
 });
 
+test('Flower Shop multipacks share the Cherry Lady Slipper master and retain their offer details', () => {
+  const rows = [
+    ['CHERRY LADY SLIPPER (0.5g 5pk)', 'CHERRY LADY SLIPPER (0.5g', 2.5, 35],
+    ['Trailhead Cannabis - CHERRY LADY SLIPPER Day Hike - 5pk', 'CHERRY LADY SLIPPER Day Hike', 3.5, 35],
+    ['Cherry Lady Slipper', 'Cherry Lady Slipper', 1, 16],
+  ];
+  const brand = 'Trailhead Cannabis';
+  const url = 'https://flowershopdispo.com/';
+  const offers = rows.map(([product_name, , package_g, price], index) => ({
+    offer_key: 'scanner:' + index, retailer_key: flowerShopRetailer, observed_at: '2026-12-13T17:03:10Z',
+    source_url: url, price_cents: price * 100,
+    public_json: JSON.stringify({
+      id: String(index), store_id: flowerShopRetailer, product_name, category: 'Preroll',
+      brand: 'Trailhead Cannabis Co.', observed_brand: 'Trailhead Cannabis Co.', package_g,
+    }),
+  }));
+  const {catalog} = mergeCatalog({catalog: [], retailers: [], brands: []}, {
+    retailers: [{id: 235, license_id: flowerShopRetailer, display_name: 'The Flower Shop MN'}],
+    brands: [{canonical_name: brand, aliases: 'Trailhead Cannabis Co.'}],
+    strains: [{canonical_name: 'Cherry Lady Slipper'}, ...rows.slice(0, 2).map(([, canonical_name]) => ({canonical_name}))],
+    offers, masterCards: {},
+  });
+  const groups = model.groupOffers(catalog);
+  assert.deepEqual(groups.map(group => group.strain), ['Cherry Lady Slipper']);
+  assert.deepEqual(catalog.map(o => [o.product_name, o.package_g, o.price, o.url]),
+    rows.map(([title, , weight, price]) => [title, weight, price, url]));
+});
+
 test('Flower Shop strips menu packaging and stock labels from strain headings', () => {
   const headings = [
     ['FOG DOG (Bulk)', false, 'FOG DOG'],
