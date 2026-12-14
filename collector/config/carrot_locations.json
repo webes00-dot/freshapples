@@ -1,0 +1,162 @@
+{
+  "DIS-L25-000004-01-AUR": {
+    "company": 525,
+    "location": 1,
+    "name": "Milaca, MN",
+    "page": "https://www.sparkmn.com/",
+    "start": "https://www.sparkmn.com",
+    "zip": "56353"
+  },
+  "MEZZO-L24-000140-01-AUR": {
+    "company": 503,
+    "location": 1,
+    "name": "50th & Bryant",
+    "page": "https://veristfields.com/store/50th-bryant/",
+    "start": "https://veristfields.com/store/50th-bryant",
+    "zip": "55419"
+  },
+  "MICRO-L24-000013-04-AUR": {
+    "company": 482,
+    "location": 1,
+    "name": "Main",
+    "page": "https://northernskycannabis.com/store/",
+    "start": "https://northernskycannabis.com/store",
+    "zip": "55746"
+  },
+  "MICRO-L24-000031-02-AUR": {
+    "company": 500,
+    "location": 1,
+    "name": "Recreational",
+    "page": "https://thecannabisco.us/store/recreational/",
+    "start": "https://thecannabisco.us/store/recreational",
+    "zip": "55376"
+  },
+  "MICRO-L24-000232-01-AUR": {
+    "company": 387,
+    "location": 1,
+    "name": "Healing Harvest Main",
+    "page": "https://healingharvestmn.com/store/",
+    "start": "https://healingharvestmn.com/store",
+    "zip": "56082"
+  },
+  "MICRO-L24-000481-01-AUR": {
+    "company": 534,
+    "location": 1,
+    "name": "Columbia Heights",
+    "page": "https://cannagemz.com/",
+    "start": "https://cannagemz.com",
+    "zip": "55421"
+  },
+  "MICRO-L25-000345-01-AUR": {
+    "company": 532,
+    "location": 1,
+    "name": "Cook, Minnesota",
+    "page": "https://weedwishesdispensary.com/store/cook-minnesota/",
+    "start": "https://weedwishesdispensary.com/store/cook-minnesota",
+    "zip": "55723"
+  },
+  "MICRO-L25-000350-01-AUR": {
+    "company": 609,
+    "location": 1,
+    "name": "Burnsville, MN",
+    "page": "https://www.shop.greatnortherngreens.com/store/",
+    "start": "https://www.shop.greatnortherngreens.com/store",
+    "zip": ""
+  },
+  "MICRO-L25-000411-01-AUR": {
+    "company": 528,
+    "location": 1,
+    "name": "Recreational Store",
+    "page": "https://greenrosemn.com/",
+    "start": "https://greenrosemn.com",
+    "zip": "55419"
+  },
+  "MICRO-L25-000505-01-AUR": {
+    "company": 479,
+    "location": 1,
+    "name": "High Fidelity Co. Main",
+    "page": "https://hfcannabis.com/store/",
+    "start": "https://www.hfcannabis.com",
+    "zip": "56156"
+  },
+  "MICRO-L25-000523-01-AUR": {
+    "company": 647,
+    "location": 1,
+    "name": "Kingfield South Minneapolis",
+    "page": "https://iriecannabisdispensary.com/",
+    "start": "https://iriecannabisdispensary.com",
+    "zip": ""
+  },
+  "MICRO-L25-000572-01-AUR": {
+    "company": 502,
+    "location": 1,
+    "name": "Isanti, MN",
+    "page": "https://northerncrowncannabis.com/store/",
+    "start": "https://northerncrowncannabis.com",
+    "zip": "55040"
+  },
+  "MICRO-L25-000659-01-AUR": {
+    "company": 505,
+    "location": 1,
+    "name": "Recreational",
+    "page": "https://coconutcannabis.net/store/recreational/",
+    "start": "https://coconutcannabis.net/store/recreational",
+    "zip": "56601"
+  },
+  "MICRO-L25-000674-01-AUR": {
+    "company": 86,
+    "location": 4,
+    "name": "Thief River",
+    "page": "https://cannabuddha.us/thief-river/",
+    "start": "https://cannabuddha.us/thief-river",
+    "zip": "56701"
+  },
+  "MICRO-L25-000702-01-AUR": {
+    "company": 513,
+    "location": 1,
+    "name": "Fridley, MN",
+    "page": "https://highrx.co/store/fridley-mn/",
+    "start": "https://highrx.co",
+    "zip": "55432"
+  },
+  "MICRO-L25-001208-01-AUR": {
+    "company": 481,
+    "location": 1,
+    "name": "RoseBuds Main",
+    "page": "https://rosebudscannabiscompany.com/store/",
+    "start": "https://rosebudscannabiscompany.com/store",
+    "zip": "56560"
+  },
+  "MICRO-L25-001246-01-AUR": {
+    "company": 476,
+    "location": 1,
+    "name": "Main",
+    "page": "https://grazzhopper.com/store/",
+    "start": "https://grazzhopper.com/store",
+    "zip": "55309"
+  },
+  "MICRO-L25-001284-01-AUR": {
+    "company": 508,
+    "location": 1,
+    "name": "Minneapolis, MN",
+    "page": "https://cannajoymn.com/store/",
+    "start": "https://cannajoymn.com",
+    "zip": "55407"
+  },
+  "MICRO-L25-001411-01-AUR": {
+    "company": 518,
+    "location": 1,
+    "name": "Little Canada, MN",
+    "page": "https://feelinmn.com/store/little-canada-mn/",
+    "start": "https://feelinmn.com/store/little-canada-mn",
+    "zip": "55117"
+  },
+  "RESEARCH-PRICED-136": {
+    "company": 399,
+    "location": 2,
+    "name": "Hinckley",
+    "page": "https://lakeleafretail.com/store/",
+    "start": "https://lakeleafretail.com",
+    "zip": "55037"
+  }
+}
