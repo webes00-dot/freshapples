@@ -138,3 +138,29 @@ def product_offers(products, base, store_id, dutchie_type, retailer, license_id,
                                "weight_label": label, "observed_price": price,
                                "variant_id": source_id, "product_url": product_url},
             }
+
+
+def discover_store(url, html):
+    """Bind a standalone Dutchie page to its own Minnesota outlet."""
+    menu = urllib.parse.urlsplit(url)
+    path = re.fullmatch(r"(/stores/([\w-]+))(?:/products(?:/[\w-]+)?)?/?", menu.path)
+    if menu.scheme != "https" or not path or "assets2.dutchie.com/" not in html:
+        return
+    state = re.search(r'<script\b[^>]*id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
+    if not state:
+        return
+    try:
+        data = json.loads(state[1])
+        if data["query"]["cName"] != path[2]:
+            return
+        records = data["props"]["pageProps"]["initialApolloState"]
+        ids = [row["id"] for key, row in records.items()
+               if key.startswith("Dispensaries:") and isinstance(row, dict)
+               and row.get("cName") == path[2] and key == "Dispensaries:" + row["id"]
+               and re.fullmatch("[a-f0-9]{24}", row["id"])
+               and re.search(r"\bMN\s+\d{5}\b", row.get("address") or "")]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return
+    if len(ids) == 1:
+        return (menu._replace(path=path[1], query="", fragment="").geturl(),
+                {"store_id": ids[0], "categories": ["Flower", "Pre-Rolls", "Vaporizers", "Concentrate"]})

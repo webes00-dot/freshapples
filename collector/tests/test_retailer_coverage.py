@@ -88,3 +88,37 @@ class RetailerCoverageTests(unittest.TestCase):
         html = "<script>window.__POT_APOLLO_STATE=" + json.dumps(data) + ";</script>"
         rows = sweede_rows(html, "https://example.com/dispensary/store/menu")
         self.assertEqual([(r["brand"], r["price"]) for r in rows], [("Unbound", 40)])
+
+
+class DiscoveryTests(unittest.TestCase):
+    def test_standalone_store_binding(self):
+        from dutchie_adapter import discover_store
+        url = "https://example.org/stores/east/products/flower"
+        key = "a" * 24
+        row = dict(id=key, cName="east", address="1 Main St, Minneapolis, MN 55401")
+        state = {"query": {"cName": "east"}, "props": {"pageProps": {
+            "initialApolloState": {"Dispensaries:" + key: row}}}}
+        def page():
+            return 'https://assets2.dutchie.com/<script id="__NEXT_DATA__">' + json.dumps(state) + '</script>'
+        base, settings = discover_store(url, page())
+        self.assertEqual(base, "https://example.org/stores/east")
+        self.assertEqual(settings["store_id"], key)
+        self.assertEqual(settings["categories"], ["Flower", "Pre-Rolls", "Vaporizers", "Concentrate"])
+        self.assertIsNone(discover_store(url.replace("east", "west"), page()))
+        row["address"] = "1 Main St, Madison, WI 53703"
+        self.assertIsNone(discover_store(url, page()))
+
+    def test_linked_menu(self):
+        from collector import linked_flowhub
+        link = '<a href="https://east.dispensary.shop/rec/menu">'
+        self.assertEqual(linked_flowhub(link, "A"), "https://east.dispensary.shop/rec/menu")
+        self.assertIsNone(linked_flowhub(link + link.replace("east", "west"), "A"))
+        self.assertIsNone(linked_flowhub(link.replace("/rec/", "/med/"), "A"))
+
+    def test_native_menu_paths(self):
+        from tymber_storefront import category_pages
+        html = """tymber-s3.imgix.net<script id="__NEXT_DATA__">{}</script>
+          <a href="/menu/categories/flower"><a href="/menu/categories/edibles">
+          <a href="https://other.example/menu/categories/vapes">"""
+        self.assertEqual(category_pages(html, "https://example.org/menu/"),
+                         ["https://example.org/menu/categories/flower"])

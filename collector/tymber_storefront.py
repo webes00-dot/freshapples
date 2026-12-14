@@ -11,7 +11,7 @@ NEXT_DATA = re.compile(r'<script\b[^>]*\bid="__NEXT_DATA__"[^>]*>(.*?)</script>'
 LINK = re.compile(r'<a\b[^>]*\bhref="([^"]+)"', re.I)
 CATEGORIES = {
     "flower": "Flower", "pre-packed-flower": "Flower", "deli-flower": "Deli Flower", "shake": "Flower",
-    "pre-roll": "Preroll", "pre-rolls": "Preroll", "pre-rolls-minis": "Preroll",
+    "prerolls": "Preroll", "pre-roll": "Preroll", "pre-rolls": "Preroll", "pre-rolls-minis": "Preroll",
     "vape": "Vape", "vapes": "Vape", "cartsvapes": "Vape", "cartridges": "Vape", "disposables": "Vape",
     "concentrates": "Concentrates",
 }
@@ -21,14 +21,20 @@ DELI_SIZES = {"GRAM": "1 g", "ONE_EIGHTTH": "1/8 oz", "QUARTER": "1/4 oz", "HALF
 def category_pages(html, menu_url):
     base = urlsplit(menu_url)
     path = base.path.rstrip("/")
-    if not path.endswith("/shop") or PLATFORM_MARKER not in html or not NEXT_DATA.search(html):
+    if path and not path.endswith(("/shop", "/menu")):
+        return []
+    if not ((PLATFORM_MARKER in html and NEXT_DATA.search(html)) or
+            (not path and "staging.tymber.io/assets/" in html)):
         return []
     urls = {}
     for href in LINK.findall(html):
         page = urlsplit(urljoin(menu_url, href))
         if page.scheme != "https" or page.netloc != base.netloc:
             continue
-        slug = page.path.rstrip("/").removeprefix(path + "/categories/")
+        prefix = path or "/" + page.path.strip("/").split("/")[0]
+        if (not path and prefix not in ("/menu", "/shop")) or not page.path.startswith(prefix + "/categories/"):
+            continue
+        slug = page.path.rstrip("/").removeprefix(prefix + "/categories/")
         if slug in CATEGORIES:
             urls[slug] = page._replace(query="", fragment="").geturl()
     return list(urls.values())
