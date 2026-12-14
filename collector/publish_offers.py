@@ -49,6 +49,8 @@ def publishable_rows(scan, offers):
 
 def request_json(request, attempts=1, retry_statuses=(404, 405, 429, 502, 503)):
     for attempt in range(attempts):
+        if request.full_url == ENDPOINT and request.has_header("Authorization"):
+            request.add_header("Authorization", f"Bearer {publish_token()}")
         try:
             with urllib.request.urlopen(request, timeout=45) as response:
                 return json.load(response)
@@ -68,6 +70,20 @@ def workflow_token():
         headers={"Authorization": f"Bearer {token}"},
     )
     return request_json(request)["value"]
+
+
+# Full scans can outlast a five-minute GitHub Actions identity token.
+_cached_token = None
+_refresh_at = 0
+
+
+def publish_token():
+    global _cached_token, _refresh_at
+    now = time.monotonic()
+    if not _cached_token or now >= _refresh_at:
+        _cached_token = workflow_token()
+        _refresh_at = now + 180
+    return _cached_token
 
 
 def public_listing_ids(headers, checked_at=None):
@@ -123,7 +139,7 @@ def main():
     offers = json.loads((data / "candidate_products.json").read_text())
     rows = publishable_rows(scan, offers)
     headers = {
-        "Authorization": f"Bearer {workflow_token()}",
+        "Authorization": f"Bearer {publish_token()}",
         "Content-Type": "application/json",
         "User-Agent": "MNtrees-Scanner/1.0",
     }
