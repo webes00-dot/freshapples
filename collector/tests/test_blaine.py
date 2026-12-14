@@ -34,3 +34,15 @@ class BlaineTests(unittest.TestCase):
         html = ROW.replace("Sample 0.5g 5 pack", "Example").replace("Grower", "Sample 0.5g 5 pack")
         item, = blaine_cards(html, "pre-rolls")
         self.assertEqual((item["brand"], item["product_name"]), ("Example", "Sample 0.5g 5 pack"))
+
+    def test_pack_count_requires_independent_confirmation(self):
+        row = ROW.replace("Sample 0.5g 5 pack", "Sample .5g Pre-Roll 5")
+        item, = blaine_cards(row, "pre-rolls")
+        self.assertEqual(item["product_name"], "Sample .5g Pre-Roll 5 pack")
+        self.assertEqual(item["raw_source"]["observed_title"], "Sample .5g Pre-Roll 5")
+        changed, = blaine_cards(row.replace("2.5g", "3g"), "pre-rolls")
+        self.assertFalse(changed["product_name"].endswith("pack"))
+
+    def test_flower_suffix(self):
+        row = ROW.replace("pre-rolls", "flower").replace("Sample 0.5g 5 pack", "Grower Sample Flower 2.5g")
+        self.assertEqual(blaine_cards(row, "flower")[0]["strain"], "Sample")

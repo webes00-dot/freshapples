@@ -164,3 +164,15 @@ def discover_store(url, html):
     if len(ids) == 1:
         return (menu._replace(path=path[1], query="", fragment="").geturl(),
                 {"store_id": ids[0], "categories": ["Flower", "Pre-Rolls", "Vaporizers", "Concentrate"]})
+
+
+def embedded_menu(html, listing):
+    """Use only an unambiguous Dutchie menu included by the store."""
+    if not listing.startswith("https://") or urllib.parse.urlsplit(listing).hostname in {"dutchie.com", "www.dutchie.com"}:
+        return
+    ids = set(re.findall(r'https://dutchie\.com/api/v2/embedded-menu/([a-f0-9]{24})\.js\b', html))
+    if len(ids) == 1:
+        store = ids.pop()
+        return f"https://dutchie.com/embedded-menu/{store}", {
+            "store_id": store, "listing_url": listing,
+            "categories": ["Flower", "Pre-Rolls", "Vaporizers", "Concentrate"]}

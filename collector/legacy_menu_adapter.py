@@ -1,4 +1,4 @@
-"""Read Legacy's first-party Minneapolis product cards."""
+"""Read Location-specific VFI product cards."""
 
 import re
 from urllib.parse import urljoin, urlsplit
@@ -14,7 +14,12 @@ def descendants(node):
 
 def extract_cards(html, menu_url):
     menu = urlsplit(menu_url)
-    if menu.hostname != "legacycannabismn.com" or menu.path.rstrip("/") != "/minneapolis":
+    location = menu.path.rstrip("/")
+    if menu.hostname == "legacycannabismn.com" and location == "/store":
+        location = "/woodbury"
+    if not re.fullmatch(r"/[\w-]+", location) or not (
+            (menu.hostname == "legacycannabismn.com" and location == "/minneapolis") or
+            "shop.vfitechnology.com/" in html):
         return []
     tree = Tree()
     tree.feed(html)
@@ -24,11 +29,13 @@ def extract_cards(html, menu_url):
             continue
         url = urlsplit(urljoin(menu_url, anchor.attrs.get("href", "")))
         if (url.scheme != "https" or url.netloc != menu.netloc
-                or not re.fullmatch(r"/minneapolis/[^/]+/[^/]+/?", url.path)):
+                or not re.fullmatch(re.escape(location) + r"/[^/]+/[^/]+/?", url.path)):
             continue
         fields = {klass: node.text() for node in anchor.children
                   for klass in node.attrs.get("class", "").split()}
         name = fields.get("bXAIXh", "")
+        if re.search(r"\b(?:edibles?|gummies|beverages?|sold out|out of stock)\b", anchor.text(), re.I):
+            continue
         price_tag = fields.get("pricetag", "")
         weight = GRAM_RE.match(price_tag)
         prices = PRICE_RE.findall(price_tag)

@@ -20,12 +20,14 @@ from brand_aliases import canonical_brand
 from flowhub_adapter import extract_cards as extract_flowhub_cards
 from retail_menu_adapter import BLAINE, BLAINE_CATEGORIES, blaine_cards, extract_cards as extract_retail_menu_cards
 from sweede_adapter import PLATFORM_STATE as SWEEDE_PLATFORM_STATE, extract_cards as extract_sweede_cards
+from scan_coverage import audit, previous_stores, summarize
+from storefronts import green_goods, five_d, FIVE_D, TYPES
 from legacy_menu_adapter import extract_cards as extract_legacy_cards
 from sweed_adapter import (
     PLATFORM_ASSET as SWEED_PLATFORM_ASSET, category_pages as sweed_category_pages, extract_cards as extract_sweed_cards,
 )
 from leafly_adapter import scan_menu as scan_leafly_menu
-from dutchie_adapter import discover_store, scan_menu as scan_dutchie_menu
+from dutchie_adapter import embedded_menu, discover_store, scan_menu as scan_dutchie_menu
 from track_menu_misses import menu_page
 from retailer_closures import is_closed_retailer
 
@@ -80,8 +82,9 @@ def fetch(url, timeout=12):
             content_type = response.headers.get("Content-Type", "")
             if "text/html" not in content_type and "json" not in content_type:
                 return {"ok": False, "error": "unsupported_content_type", "status": response.status}
-            payload = response.read(2_000_001)
-            if len(payload) > 2_000_000:
+            limit = 6_000_000 if final_url.startswith("https://visitgreengoods.com/shop-minnesota/store/") else 2_000_000
+            payload = response.read(limit + 1)
+            if len(payload) > limit:
                 return {"ok": False, "error": "page_too_large", "status": response.status}
             return {"ok": True, "status": response.status, "url": final_url,
                     "html": payload.decode("utf-8", errors="replace")}
@@ -265,7 +268,7 @@ def scan_target(target, extra_categories, checked_at, delay):
         return statuses, extracted
     if settings := target.get("dutchie_menu"):
         return scan_dutchie_menu(url, settings, target["retailer"], target["license"], checked_at)
-    if url.rstrip("/") == "https://www.leafly.com/dispensary-info/the-stash-co----minnesota-":
+    if re.fullmatch(r"https://www\.leafly\.com/dispensary-info/[\w-]+/?", url):
         offers, pages = scan_leafly_menu(url, target["retailer"], target["license"], checked_at, fetch)
         status.update(connection="reachable" if any(p.get("http_status") == 200 for p in pages) else "failed",
                       extraction="leafly_menu_card", count=len(offers), leafly_pages=pages)
@@ -277,6 +280,18 @@ def scan_target(target, extra_categories, checked_at, delay):
         status["connection"] = "reachable" if result["ok"] else "failed"
         status["http_status"] = result.get("status")
         if result["ok"]:
+            if url.startswith(FIVE_D) and result["url"].rstrip("/") == url.rstrip("/"):
+                for slug in TYPES:
+                    link = FIVE_D + slug
+                    if link != url and f'href="/shop/{slug}"' not in result["html"]:
+                        continue
+                    page = result if link == url else fetch(link)
+                    valid = page["ok"] and page["url"].rstrip("/") == link
+                    cards = five_d(page["html"], slug) if valid else []
+                    extracted.extend(menu_offers(cards, target, checked_at))
+                    statuses.append(dict(status, url=link, count=len(cards), extraction="retail_menu_row",
+                                         connection="reachable" if valid else "failed", http_status=page.get("status")))
+                return statuses, extracted
             store = discover_store(result["url"], result["html"])
             original, final = map(urllib.parse.urlsplit, (url, result["url"]))
             if (store and original.path.rstrip("/") == final.path.rstrip("/")
@@ -288,6 +303,10 @@ def scan_target(target, extra_categories, checked_at, delay):
             # but usually not Product JSON-LD. Keep offers store-specific.
             hostname = urllib.parse.urlsplit(result["url"]).hostname or ""
             menu_card_adapter = MENU_CARD_ADAPTERS.get(hostname)
+            if "shop.vfitechnology.com/" in result["html"] and original.hostname == final.hostname:
+                menu_card_adapter = ("legacy_html_card", extract_legacy_cards)
+            if hostname == "visitgreengoods.com" and result["url"].rstrip("/") == url.rstrip("/"):
+                batch.extend(menu_offers(green_goods(result["html"], url), target, checked_at))
             if SWEED_PLATFORM_ASSET in result["html"]:
                 menu_card_adapter = ("sweed_html_card", extract_sweed_cards)
             if menu_card_adapter:
@@ -305,6 +324,18 @@ def scan_target(target, extra_categories, checked_at, delay):
                     batch.append(item)
             is_flowhub = flowhub_page(hostname, result["html"])
             if not batch and not is_flowhub and not target.get("followed_menu"):
+                if original.hostname == final.hostname and original.path == final.path and final.path in ("", "/"):
+                    paths = set(re.findall(r'<a\b[^>]*\bhref=["\x27](/stores/[\w-]+)/?["\x27]', result["html"], re.I))
+                    if len(paths) == 1:
+                        link = urllib.parse.urljoin(result["url"], paths.pop())
+                        page = fetch(link)
+                        if page["ok"] and page["url"].rstrip("/") == link:
+                            if outlet := discover_store(link, page["html"]):
+                                return scan_dutchie_menu(*outlet, target["retailer"], target["license"], checked_at)
+                if original.hostname == final.hostname and original.path.rstrip("/") == final.path.rstrip("/"):
+                    embed = embedded_menu(result["html"], url)
+                    if embed:
+                        return scan_dutchie_menu(*embed, target["retailer"], target["license"], checked_at)
                 linked = linked_flowhub(result["html"], target["license"])
                 if linked:
                     return scan_target(dict(target, verified_direct_menu_url=linked, followed_menu=True),
@@ -336,7 +367,7 @@ def scan_target(target, extra_categories, checked_at, delay):
                         "url":category_url,"reachable":category_page.get("ok",False),
                         "offers":len(category_rows)
                     })
-            tymber_pages = tymber_category_pages(result["html"], result["url"]) if not menu_card_adapter else []
+            tymber_pages = tymber_category_pages(result["html"], result["url"]) if not menu_card_adapter or hostname == "shop.mnthc.co" else []
             sweed_pages = sweed_category_pages(result["html"], result["url"]) if SWEED_PLATFORM_ASSET in result["html"] else []
             if tymber_pages or sweed_pages:
                 status["native_category_results"] = []
@@ -351,6 +382,10 @@ def scan_target(target, extra_categories, checked_at, delay):
                                      "observed_brand": offer["brand"], "weight_status": "advertised_card"}
                                     for offer in extract_sweed_cards(category_page["html"], category_page["url"])]
                     category_rows = list(menu_offers(rows, target, checked_at))
+                    if tymber_pages and category_rows:
+                        detailed = {r["url"].rstrip("/") for r in category_rows}
+                        batch = [r for r in batch if r.get("source_method") != "tymber_html_card"
+                                 or r["url"].rstrip("/") not in detailed]
                     batch.extend(category_rows)
                     if covered_page := menu_page(category_url, category_page, category_rows):
                         status["menu_pages"].append(covered_page)
@@ -456,6 +491,9 @@ def run_scan(limit=None, delay=1.5, include_license=None, workers=1, targets_pat
               "counts": {"extracted": len(extracted), "deduplicated": len(products), "conflicts": len(conflicts)},
               "conflicts": conflicts, "published": False,
               "reason": "read_only_staging; do not overwrite last known good product catalog"}
+    prior = previous_stores() if targets_path and limit is None else set()
+    result["coverage"] = audit(statuses, products, prior)
+    summarize(result["coverage"])
     output = ROOT / "data"
     output.mkdir(exist_ok=True)
     (output / "latest_scan.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
