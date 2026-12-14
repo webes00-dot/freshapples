@@ -10,6 +10,8 @@ PLATFORM_MARKER = "tymber-s3.imgix.net"
 NEXT_DATA = re.compile(r'<script\b[^>]*\bid="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
 LINK = re.compile(r'<a\b[^>]*\bhref="([^"]+)"', re.I)
 CATEGORIES = {
+    "deli-style-flower": "Deli Flower", "pre-pack-flower": "Flower", "preroll": "Preroll",
+    "concentrate": "Concentrates", "vape-pens": "Vape", "cartridge": "Vape",
     "flower": "Flower", "pre-packed-flower": "Flower", "deli-flower": "Deli Flower", "shake": "Flower",
     "prerolls": "Preroll", "pre-roll": "Preroll", "pre-rolls": "Preroll", "pre-rolls-minis": "Preroll",
     "vape": "Vape", "vapes": "Vape", "cartsvapes": "Vape", "cartridges": "Vape", "disposables": "Vape",
@@ -21,7 +23,7 @@ DELI_SIZES = {"GRAM": "1 g", "ONE_EIGHTTH": "1/8 oz", "QUARTER": "1/4 oz", "HALF
 def category_pages(html, menu_url):
     base = urlsplit(menu_url)
     path = base.path.rstrip("/")
-    if path and not path.endswith(("/shop", "/menu")):
+    if path and not path.endswith(("/shop", "/menu")) and base.hostname != "shop.mnthc.co":
         return []
     if not ((PLATFORM_MARKER in html and NEXT_DATA.search(html)) or
             (not path and "staging.tymber.io/assets/" in html)):
