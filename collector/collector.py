@@ -255,6 +255,7 @@ def linked_flowhub(html, license_id):
 
 
 LINKED_MENUS = {
+    ("MICRO-L25-001072-02-AUR", "https://duluthcannabiscompany.com"): "https://duluthcannabiscompany.com/duluth",
     ("MICRO-L24-000066-02-AUR", "https://www.stpaulcannabis.com"): "https://order.stpaulcannabis.com/rec/menu",
     ("MICRO-L25-001117-01-AUR", "https://shop.thewinonadispensary.com"): "https://shop.thewinonadispensary.com/menu/",
     ("MICRO-L25-001038-01-AUR", "https://lowcanco.com"): "https://shop.lowcanco.com/shop",
@@ -269,6 +270,21 @@ def scan_target(target, extra_categories, checked_at, delay):
     status = {"retailer": target["retailer"], "license": target["license"],
               "url": url, "checked_at": checked_at, "connection": "not_tested",
               "extraction": "not_tested", "count": 0}
+    if url.rstrip("/") == "https://duluthcannabiscompany.com/duluth" and target["license"] == "MICRO-L25-001072-02-AUR":
+        seen = set()
+        for slug in ("flower", "pre-roll", "vape"):
+            link = url.rstrip("/") + "/categories/" + slug
+            page = fetch(link, timeout=25)
+            valid = page["ok"] and page["url"].rstrip("/") == link
+            cards = extract_legacy_cards(page["html"], link) if valid else []
+            rows = [dict(card, source_method="legacy_html_card", stock_status="not_verified",
+                         weight_status="title_explicit", observed_brand=card["brand"], observed_strain=card["strain"])
+                    for card in cards if card["url"] not in seen]
+            seen.update(row["url"] for row in rows)
+            extracted.extend(menu_offers(rows, target, checked_at))
+            statuses.append(dict(status, url=link, count=len(rows), extraction="legacy_html_card",
+                                 connection="reachable" if valid else "failed", http_status=page.get("status")))
+        return statuses, extracted
     if url.rstrip("/") == cheeky.URL and target["license"] == "MICRO-L25-000908-01-AUR":
         reports, items = cheeky.scan(status, fetch)
         return reports, list(menu_offers(items, target, checked_at))
