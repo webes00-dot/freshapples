@@ -16,6 +16,7 @@ import urllib.request
 from pathlib import Path
 from tymber_adapter import extract_cards
 from tymber_storefront import category_pages as tymber_category_pages, extract_cards as extract_tymber_category
+import carrot_store
 from wm_store import scan as scan_wm_store
 from brand_aliases import canonical_brand
 from flowhub_adapter import extract_cards as extract_flowhub_cards
@@ -258,6 +259,9 @@ def scan_target(target, extra_categories, checked_at, delay):
     status = {"retailer": target["retailer"], "license": target["license"],
               "url": url, "checked_at": checked_at, "connection": "not_tested",
               "extraction": "not_tested", "count": 0}
+    if url.rstrip("/") in carrot_store.STORES:
+        reports, items = carrot_store.scan(status, fetch)
+        return reports, list(menu_offers(items, target, checked_at))
     wm = re.fullmatch(r"https://([a-z0-9-]+\.wm\.store)/(?:discover/?)?", url.rstrip("/") + "/")
     if wm:
         reports, items = scan_wm_store(wm[1], status, fetch, delay, target.get("menu_license"))
