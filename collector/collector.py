@@ -16,6 +16,7 @@ import urllib.request
 from pathlib import Path
 from tymber_adapter import extract_cards
 from tymber_storefront import category_pages as tymber_category_pages, extract_cards as extract_tymber_category
+from wm_store import scan as scan_wm_store
 from brand_aliases import canonical_brand
 from flowhub_adapter import extract_cards as extract_flowhub_cards
 from retail_menu_adapter import BLAINE, BLAINE_CATEGORIES, blaine_cards, extract_cards as extract_retail_menu_cards
@@ -51,7 +52,8 @@ def rows(filename):
         source = ROOT.parent / "data" / "retailer_menu_scan_targets.json"
         targets = json.loads(source.read_text(encoding="utf-8"))
         return [{"retailer": t["name"], "license": t["id"],
-                 "verified_direct_menu_url": t["url"]} for t in targets]
+                 "verified_direct_menu_url": t["url"],
+                 **({"menu_license": t["menu_license"]} if t.get("menu_license") else {})} for t in targets]
     if filename in ("menu_categories.csv", "naming_corrections.csv"):
         return []
     raise FileNotFoundError(path)
@@ -256,6 +258,10 @@ def scan_target(target, extra_categories, checked_at, delay):
     status = {"retailer": target["retailer"], "license": target["license"],
               "url": url, "checked_at": checked_at, "connection": "not_tested",
               "extraction": "not_tested", "count": 0}
+    wm = re.fullmatch(r"https://([a-z0-9-]+\.wm\.store)/(?:discover/?)?", url.rstrip("/") + "/")
+    if wm:
+        reports, items = scan_wm_store(wm[1], status, fetch, delay, target.get("menu_license"))
+        return reports, list(menu_offers(items, target, checked_at))
     if url.rstrip("/") in {BLAINE, *(f"{BLAINE}/{slug}" for slug in BLAINE_CATEGORIES)}:
         for slug in BLAINE_CATEGORIES:
             page_url = f"{BLAINE}/{slug}"
