@@ -7,7 +7,7 @@ from tymber_adapter import Tree
 
 
 PLATFORM_ASSET = "static-prime.sweedpos.com/web-ui-shop/"
-CATEGORIES = {"flower": "Flower", "pre-rolls": "Preroll", "vapes": "Vape",
+CATEGORIES = {"flower": "Flower", "pre-rolls": "Preroll", "prerolls": "Preroll", "vapes": "Vape",
               "concentrates": "Concentrates"}
 PRICE = re.compile(r"\$\s*(\d{1,4}(?:\.\d{2})?)")
 WEIGHT = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?|\.\d+)\s*g(?:rams?)?\b", re.I)
@@ -19,13 +19,38 @@ def descendants(node):
         yield from descendants(child)
 
 
+def category_pages(html, menu_url):
+    base = urlsplit(menu_url)
+    location = base.path.rstrip("/")
+    prefix = (location if location.endswith("/menu") else location + "/menu") + "/"
+    links = re.findall(r'<a\b[^>]*\bhref="([^"]+)"', html, re.I)
+    urls = {}
+    for href in links:
+        page = urlsplit(urljoin(menu_url, href))
+        if page.scheme != "https" or page.netloc != base.netloc or not page.path.startswith(prefix):
+            continue
+        category = page.path.removeprefix(prefix).rstrip("/")
+        if re.fullmatch(r"(?:flower|pre-rolls|prerolls|vapes|concentrates)-[0-9]+", category):
+            urls[category] = page._replace(query="", fragment="").geturl()
+    return list(urls.values())
+
+
 def extract_cards(html, menu_url):
     menu = urlsplit(menu_url)
-    path = menu.path.rstrip("/")
-    if PLATFORM_ASSET not in html or not path.endswith("/menu"):
+    path = re.sub(r"/(?:flower|pre-rolls|prerolls|vapes|concentrates)-[0-9]+$", "", menu.path.rstrip("/"))
+    if PLATFORM_ASSET not in html:
         return []
     tree = Tree()
     tree.feed(html)
+    if not path.endswith("/menu"):
+        # Sweed location landing pages render cards for their linked location menu.
+        expected = path + "/menu"
+        links = (urlsplit(urljoin(menu_url, node.attrs.get("href", "")))
+                 for node in descendants(tree.root) if node.tag == "a")
+        if not any(link.scheme == "https" and link.netloc == menu.netloc
+                   and link.path.rstrip("/") == expected for link in links):
+            return []
+        path = expected
     offers = {}
     for card in descendants(tree.root):
         if not card.attrs.get("data-product-id"):
