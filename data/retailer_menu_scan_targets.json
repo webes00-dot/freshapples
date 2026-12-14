@@ -185,11 +185,6 @@
     "url": "https://greengeniemn.com/shop/"
   },
   {
-    "id": "MICRO-L24-000293-02-AUR",
-    "name": "Green Box Cannabis",
-    "url": "https://greenboxcannabis.wm.store/discover"
-  },
-  {
     "id": "MICRO-L25-000684-01-AUR",
     "name": "Holy Smokes",
     "url": "https://dutchie.com/stores/holy-smokes-cannabis"
@@ -317,7 +312,8 @@
   {
     "id": "RESEARCH-GREEN-BOX-LAKEVILLE",
     "name": "Green Box Cannabis — Lakeville",
-    "url": "https://weedmaps.com/dispensaries/green-box-cannabis"
+    "url": "https://greenboxcannabis.wm.store/discover",
+    "menu_license": "MICRO-L24-000293-02-AUR"
   },
   {
     "id": "RESEARCH-DANKZ-ST-CLOUD",
