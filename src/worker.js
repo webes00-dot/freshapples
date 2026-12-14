@@ -1,8 +1,7 @@
-import { ingestScannerOffers, scannerRun } from './scanner-ingest.js';
-import { publishScanStatus, publishedScanStatus } from './scan-status.js';
+import { ingestScannerOffers, scannerRun, SCAN_TIMESTAMP } from './scanner-ingest.js';
+import { latestScanQuery, publishScanStatus, publishedScanStatus } from './scan-status.js';
 import { scannerEntities } from './scanner-entities.js';
 import { liveCatalog } from './live-catalog.js';
-import { isEdibleOffer } from './offer-quality.js';
 import { reconcileMasterCards } from './master-cards.js';
 import { loadPublicationRules, publicationAsset, publicationState } from './catalog-publication.js';
 import { retireScannerLinks } from './scanner-retired-links.js';
@@ -17,19 +16,21 @@ import { onRequestGet as moderationGet, onRequestPost as moderationPost } from '
 // Include a revision so a newly retired link cannot survive in edge caches.
 async function cachedLiveCatalog(request, env, ctx) {
   const url = new URL(request.url);
-  let revision, publicationRevision;
+  let revision, publicationRevision, checkedAt;
   try {
-    const [links, publication] = await env.CATALOG_DB.batch([
+    const [links, publication, scan] = await env.CATALOG_DB.batch([
       env.CATALOG_DB.prepare('SELECT coalesce(max(rowid), 0) AS revision FROM scanner_retired_links'),
       env.CATALOG_DB.prepare(publicationState),
+      env.CATALOG_DB.prepare(latestScanQuery),
     ]);
     revision = links.results[0].revision;
     publicationRevision = publication.results[0].revision;
+    checkedAt = scan.results[0]?.checked_at ?? null;
   } catch (error) {
     console.error('Link retirement state unavailable', error);
     return new Response('Catalog temporarily unavailable', {status: 503});
   }
-  const cacheKey = new Request(url.origin + url.pathname + '?edge-catalog-v26&links=' + revision
+  const cacheKey = new Request(url.origin + url.pathname + '?edge-catalog-v27&scan=' + encodeURIComponent(checkedAt ?? '') + '&links=' + revision
     + '&publication=' + publicationRevision + '&master=' + (env.MASTER_CARDS === 'enabled'));
   const cache = caches.default;
   try {
@@ -44,7 +45,7 @@ async function cachedLiveCatalog(request, env, ctx) {
     console.warn('Catalog edge cache read failed', error);
   }
 
-  const response = await liveCatalog(request, env, {revision: publicationRevision});
+  const response = await liveCatalog(request, env, {revision: publicationRevision, checkedAt});
   // Cache only assemblies that include the current retirement records.
   if (response.ok && response.headers.get('X-MNtrees-Catalog-Source') === 'd1') {
     const headers = new Headers(response.headers);
@@ -60,6 +61,17 @@ async function cachedLiveCatalog(request, env, ctx) {
   return response;
 }
 
+async function scanPreview(request) {
+  const text = await request.text();
+  if (text.length > 128) throw Error('Scan preview too large');
+  const {checked_at} = JSON.parse(text || '{}');
+  if (checked_at !== undefined && (typeof checked_at !== 'string'
+      || !SCAN_TIMESTAMP.test(checked_at) || !Number.isFinite(Date.parse(checked_at)))) {
+    throw Error('Invalid scan preview timestamp');
+  }
+  return checked_at;
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -67,7 +79,7 @@ export default {
       url.pathname === '/api/catalog-test' || url.pathname === '/api/reviews' ||
       url.pathname === '/scan-status.json' ||
       (url.pathname === '/api/internal/scanner-offers' &&
-        request.headers.get('X-MNtrees-Scan-Status') === 'public-ids'))) {
+        ['public-ids', 'master-cards', 'master-cards-preview'].includes(request.headers.get('X-MNtrees-Scan-Status'))))) {
       env = {...env, CATALOG_DB: env.CATALOG_DB.withSession('first-primary')};
     }
     if (url.pathname === '/scan-status.json' && request.method === 'GET' && env.CATALOG_DB) {
@@ -89,8 +101,14 @@ export default {
       if (statusAction === 'master-cards' || statusAction === 'master-cards-preview') {
         if (request.method !== 'POST') return new Response('Method not allowed', {status: 405});
         if (!await scannerRun(request)) return new Response('Unauthorized scanner workflow', {status: 401});
+        let checkedAt;
         try {
-          return await reconcileMasterCards(request, env, {dryRun: statusAction === 'master-cards-preview'});
+          checkedAt = await scanPreview(request);
+        } catch {
+          return new Response('Invalid scan preview', {status: 400});
+        }
+        try {
+          return await reconcileMasterCards(request, env, {checkedAt, dryRun: statusAction === 'master-cards-preview'});
         } catch (error) {
           console.error('Master-card reconciliation failed', error);
           return new Response('Master cards temporarily unavailable', {status: 503});
@@ -100,7 +118,15 @@ export default {
         if (request.method !== 'POST') return new Response('Method not allowed', {status: 405});
         if (!await scannerRun(request)) return new Response('Unauthorized scanner workflow', {status: 401});
         const catalogUrl = new URL('/data/catalog.json', url);
-        const response = await liveCatalog(new Request(catalogUrl), env, {includeUnpublished: statusAction === 'links'});
+        let checkedAt;
+        try {
+          if (statusAction === 'public-ids') checkedAt = await scanPreview(request);
+        } catch {
+          return new Response('Invalid scan preview', {status: 400});
+        }
+        const response = await liveCatalog(new Request(catalogUrl), env, {
+          checkedAt, includeUnpublished: statusAction === 'links',
+        });
         if (!response.ok) return response;
         const listings = await response.json();
         const projection = statusAction === 'links'
@@ -109,7 +135,7 @@ export default {
         return Response.json(projection, {headers: {'Cache-Control': 'no-store'}});
       }
       if (statusAction === 'retire-links') return retireScannerLinks(request, env.CATALOG_DB);
-      if (['ready', 'publish', 'publish-public'].includes(statusAction)) {
+      if (['ready', 'ready-live-scan', 'publish', 'publish-public'].includes(statusAction)) {
         return publishScanStatus(request, env.CATALOG_DB, statusAction);
       }
       return ingestScannerOffers(request, env.CATALOG_DB);
@@ -147,15 +173,12 @@ export default {
     }
     if (url.pathname === '/api/catalog-test' && request.method === 'GET') {
       if (!env.CATALOG_DB) return new Response('Catalog database not configured', {status: 503});
-      const result = await env.CATALOG_DB.prepare(
-        "SELECT p.source_key AS id, r.display_name AS retailer, COALESCE(s.canonical_name, json_extract(p.raw_json, '$[10]')) AS strain, COALESCE(b.canonical_name, json_extract(p.raw_json, '$[11]')) AS brand, json_extract(p.raw_json, '$[5]') AS category, CAST(json_extract(p.raw_json, '$[6]') AS REAL) AS grams, CAST(json_extract(p.raw_json, '$[7]') AS REAL) AS price, json_extract(p.raw_json, '$[8]') AS url FROM products p JOIN retailers r ON r.id = p.retailer_id LEFT JOIN strains s ON s.id = p.canonical_strain_id LEFT JOIN brands b ON b.id = p.brand_id WHERE p.source_key LIKE 'scanner:%' AND r.do_not_publish = 0 AND coalesce(s.do_not_publish, 0) = 0 AND coalesce(b.do_not_publish, 0) = 0 ORDER BY p.id"
-      ).all();
-      let products = (result.results || []).filter(row => !isEdibleOffer(row));
-      if ((await env.CATALOG_DB.prepare(publicationState).first()).has_hidden) {
-        const rules = await loadPublicationRules(env, request);
-        products = products.filter(row => !rules.offerHidden(row));
-      }
-      return Response.json({products: products.slice(0, 6)}, {headers: {'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*'}});
+      const response = await liveCatalog(new Request(new URL('/data/catalog.json', url)), env);
+      if (!response.ok) return response;
+      const products = (await response.json()).slice(0, 6).map(
+        ({id, retailer, strain, brand, category, package_g, price, url}) =>
+          ({id, retailer, strain, brand, category, grams: package_g, price, url}));
+      return Response.json({products}, {headers: {'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*'}});
     }
     const catalogPaths = ['/data/site-data.json', '/data/catalog.json', '/data/brands.json', '/data/retailer_locations.json', '/data/published-strains.json', '/data/business_tags.json', '/data/market-price-catalog.json'];
     if (['GET', 'HEAD'].includes(request.method) && catalogPaths.includes(url.pathname)) {

@@ -3,6 +3,7 @@ import { SCAN_TIMESTAMP, scannerRun } from './scanner-ingest.js';
 const headers = {'Cache-Control': 'no-store'};
 const LEGACY_STATUS = 'scanner_status';
 const PUBLIC_STATUS = 'scanner_public_status';
+export const latestScanQuery = 'SELECT checked_at FROM scanner_public_status WHERE id = 1';
 const selectStatus = table => `SELECT run_id, completed_at, listings_added, listings_removed FROM ${table} WHERE id = 1`;
 
 async function readStatus(db, table) {
@@ -26,7 +27,7 @@ export async function publishScanStatus(request, db, action) {
   const runId = await scannerRun(request);
   if (!runId) return new Response('Unauthorized scanner workflow', {status: 401});
   // Lets the workflow wait for the Worker to deploy before writing any batches.
-  if (action === 'ready') return Response.json({ready: true}, {headers});
+  if (action === 'ready' || action === 'ready-live-scan') return Response.json({ready: true}, {headers});
 
   const input = await request.text();
   if (input.length > 1024) return new Response('Scan status too large', {status: 413});

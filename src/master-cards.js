@@ -16,7 +16,7 @@ const queueUnidentified = `INSERT INTO review_queue (entity_type, entity_key, re
       AND reason = 'master_card_unidentified'
   )`;
 
-export async function reconcileMasterCards(request, env, {dryRun = false} = {}) {
+export async function reconcileMasterCards(request, env, {dryRun = false, checkedAt} = {}) {
   const db = env.CATALOG_DB;
   const {results: deletions} = await db.prepare(
     "SELECT entity_type, entity_key, aliases FROM catalog_entity_deletions WHERE entity_type = 'brand'",
@@ -28,7 +28,7 @@ export async function reconcileMasterCards(request, env, {dryRun = false} = {}) 
   const unidentified = new Map();
   let missingRetailer = 0, unidentifiedStrain = 0, unidentifiedBrand = 0;
   const response = await liveCatalog(new Request(new URL('/data/catalog.json', request.url)), env, {
-    masterCards: true,
+    masterCards: true, checkedAt,
     missing({offer, retailer, strain, brand, strainName, brandName}) {
       const missingFields = [];
       if (!retailer) {

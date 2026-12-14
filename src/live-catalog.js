@@ -1,6 +1,7 @@
 import catalogModel from '../catalog-model.js';
 import { publicationRules, publicationQueries } from './catalog-publication.js';
 import { monthlyMarketPrices } from './market-prices.js';
+import { latestScanQuery } from './scan-status.js';
 import { catalogLinkKey } from './scanner-retired-links.js';
 import reviewedMenuIdentities from '../collector/config/reviewed_menu_identities.json' with { type: 'json' };
 import { flowerShopHeading, flowerShopRetailer, menuIdentityResolver } from './menu-title.js';
@@ -182,7 +183,7 @@ function listingKey(offer) {
 }
 
 export function mergeCatalog(snapshot, {retailers, brands, strains, offers, retiredLinks = [],
-  redirects = [], entityAliases = [], blockedProducts, includeUnpublished = false, masterCards}) {
+  redirects = [], entityAliases = [], blockedProducts, includeUnpublished = false, liveOnly = false, masterCards}) {
   const publication = publicationRules(includeUnpublished ? {} : {
     retailers, brands, strains, redirects, entityAliases, blockedProducts,
     legacyRetailers: snapshot.retailers, legacyBrands: snapshot.brands,
@@ -469,7 +470,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
       || retailerClosure(archived) || retailerClosure(entry) || catalogModel.isTincture(entry) || isEdibleOffer(entry)) continue;
     const enriched = enrich(entry);
     const offer = validated(enriched, entry.raw_source);
-    if (withheld(entry, offer || enriched) || !offer) continue;
+    if (withheld(entry, offer || enriched) || !offer || liveOnly) continue;
     const key = listingKey(offer);
     const index = key && productKeys.get(key);
     if (Number.isInteger(index) && productPage(offer)) {
@@ -581,7 +582,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
     ...(publication.active && snapshot.rcwm_strains && {
       rcwm_strains: {...snapshot.rcwm_strains, strains: filterStrains(snapshot.rcwm_strains.strains)},
     }),
-    ...((publication.active || masterCards) && snapshot.manifest && {
+    ...(snapshot.manifest && {
       manifest: {...snapshot.manifest, listings: publicCatalog.length,
         retailers: new Set(publicCatalog.map(row => row.retailer_id || row.retailer)).size,
         retailer_directory_locations: publicRetailers.length,
@@ -591,9 +592,29 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
   };
 }
 
-export async function liveCatalog(request, env, {includeUnpublished = false, revision = 0,
+// The observation ledger keeps a completed scan readable while the next scan
+// updates the same scanner offers in batches.
+const offersFromScan = `
+  SELECT p.product_key AS offer_key, p.retailer_key, p.observed_at, p.price_cents, p.source_url,
+    CASE
+      WHEN o.observed_at = p.observed_at THEN o.public_json
+      WHEN json_extract(o.public_json, '$.reviewed_identity') IS 1 THEN
+        json_patch(o.public_json, json_object(
+          'checked_at', p.observed_at, 'price_cents', p.price_cents,
+          'source_method', json_extract(p.raw_json, '$.offer.source_method'),
+          'price_selection', json_extract(p.raw_json, '$.offer.price_selection'),
+          'raw_source', json_extract(p.raw_json, '$.offer.raw_source')))
+      ELSE json_extract(p.raw_json, '$.offer')
+    END AS public_json
+  FROM price_observations p
+  JOIN scanner_offers o ON o.offer_key = p.product_key AND o.retailer_key = p.retailer_key
+  WHERE p.observed_at = ? AND p.product_key LIKE 'scanner:%'
+  ORDER BY p.product_key`;
+
+export async function liveCatalog(request, env, {includeUnpublished = false, revision = 0, checkedAt,
   masterCards = env.MASTER_CARDS === 'enabled', missing} = {}) {
   const url = new URL(request.url);
+  const historical = url.pathname === '/data/market-price-catalog.json';
   const baselineUrl = new URL('/data/site-data.json', url);
   const response = await env.ASSETS.fetch(new Request(baselineUrl));
   if (!response.ok) return response;
@@ -602,7 +623,6 @@ export async function liveCatalog(request, env, {includeUnpublished = false, rev
     "SELECT source_key, license_id, display_name, address, menu_url, website_url, aliases, ownership_group, id, do_not_publish FROM retailers",
     "SELECT canonical_name, aliases, website_url, summary, about_url, cultivation_type, logo_url, research_status, ownership_group, tribal_status, sea_status, corporate_tag, do_not_publish FROM brands WHERE coalesce(research_status, '') <> 'scanner_hold' OR do_not_publish = 1",
     "SELECT canonical_name, aliases, classification, indica_sativa, parent1, parent2, breeder, terpenes, flowering_time, known_children, notes, reference_url, reference_name, review_status, do_not_publish FROM strains WHERE coalesce(review_status, '') <> 'scanner_hold' OR do_not_publish = 1",
-    "SELECT offer_key, retailer_key, observed_at, price_cents, source_url, public_json FROM scanner_offers ORDER BY observed_at DESC, offer_key",
     "SELECT url_key FROM scanner_retired_links",
     ...publicationQueries,
   ];
@@ -614,16 +634,22 @@ export async function liveCatalog(request, env, {includeUnpublished = false, rev
     FROM catalog_entity_renames n JOIN brands b ON b.id = n.record_id WHERE n.entity_type = 'brand'
   `);
   try {
-    const [snapshot, results] = await Promise.all([
+    if (!historical && checkedAt === undefined) {
+      checkedAt = (await env.CATALOG_DB.prepare(latestScanQuery).first())?.checked_at ?? null;
+    }
+    const offerQuery = historical
+      ? env.CATALOG_DB.prepare('SELECT offer_key, retailer_key, observed_at, price_cents, source_url, public_json FROM scanner_offers ORDER BY observed_at DESC, offer_key')
+      : env.CATALOG_DB.prepare(offersFromScan).bind(checkedAt);
+    const [snapshot, [offerRows, ...results]] = await Promise.all([
       response.json(),
-      env.CATALOG_DB.batch(queries.map(sql => env.CATALOG_DB.prepare(sql))),
+      env.CATALOG_DB.batch([offerQuery, ...queries.map(sql => env.CATALOG_DB.prepare(sql))]),
     ]);
-    const [retailers, brands, strains, offers, retiredLinks, redirects, entityAliases, blockedProducts, renames = []] =
+    const [retailers, brands, strains, retiredLinks, redirects, entityAliases, blockedProducts, renames = []] =
       results.map(result => result.results);
-    const data = mergeCatalog(snapshot, {retailers, brands, strains, offers, retiredLinks,
+    const data = mergeCatalog(snapshot, {retailers, brands, strains, offers: offerRows.results, retiredLinks,
       redirects, entityAliases: [...entityAliases, ...renames.filter(rename => !entityAliases.some(alias =>
         alias.entity_type === rename.entity_type && normalize(alias.observed_name) === normalize(rename.observed_name)
-      ))], blockedProducts, includeUnpublished,
+      ))], blockedProducts, includeUnpublished, liveOnly: !historical,
       masterCards: !includeUnpublished && masterCards ? {missing} : undefined});
     if (url.pathname === '/data/published-strains.json') {
       const listings = data.catalog.filter(offer => offer.retailer && offer.strain
@@ -639,7 +665,7 @@ export async function liveCatalog(request, env, {includeUnpublished = false, rev
         headers: {'Cache-Control': 'no-store', 'X-MNtrees-Catalog-Source': 'd1'},
       });
     }
-    if (url.pathname === '/data/market-price-catalog.json') {
+    if (historical) {
       const observations = await monthlyMarketPrices(env.CATALOG_DB, data.catalog);
       return Response.json({observations}, {
         headers: {'Cache-Control': 'no-store', 'X-MNtrees-Catalog-Source': 'd1'},

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
-import { mergeCatalog } from '../../src/live-catalog.js';
+import { liveCatalog, mergeCatalog } from '../../src/live-catalog.js';
 import { reconcileMasterCards } from '../../src/master-cards.js';
 import { filterMarketHistory, publicationRules, publicationState } from '../../src/catalog-publication.js';
 import worker from '../../src/worker.js';
@@ -126,6 +126,12 @@ test('scanner reconciliation creates brand cards but never turns menu names into
   const prepare = (sql, params = []) => ({sql, params,
     bind: (...params) => prepare(sql, params), all: () => ({results: db.prepare(sql).all(...params)})});
   const batch = async statements => statements.map(({sql, params}) => {
+    if (sql.includes('FROM price_observations p')) {
+      return {results: snapshot.catalog.map(row => ({...fresh,
+        offer_key: 'scanner:' + row.id, retailer_key: row.retailer_id, source_url: row.url,
+        public_json: JSON.stringify({...row, store_id: row.retailer_id, product_name: row.strain}),
+      }))};
+    }
     if (sql.startsWith('SELECT source_key, license_id')) return {results: base.retailers};
     for (const table of ['strains', 'brands']) {
       if (sql.startsWith('SELECT canonical_name, aliases') && sql.includes('FROM ' + table)) {
@@ -136,7 +142,7 @@ test('scanner reconciliation creates brand cards but never turns menu names into
     return {results: []};
   });
   const env = {CATALOG_DB: {prepare, batch}, ASSETS: {fetch: async () => Response.json(snapshot)}};
-  const run = async (dryRun = false) => (await reconcileMasterCards(new Request(url), env, {dryRun})).json();
+  const run = async (dryRun = false) => (await reconcileMasterCards(new Request(url), env, {dryRun, checkedAt: fresh.observed_at})).json();
   assert.equal((await run(true)).created, 0);
   assert.equal((await run()).created, 2);
   assert.equal((await run()).created, 0);
@@ -209,34 +215,71 @@ test('migration defaults old records to publish, preserves scanner upserts, and 
   ]);
 });
 
-test('catalog edge cache keys change immediately when a publication setting changes', async () => {
-  let revision=0;
-  const cache=new Map();
-  globalThis.caches={default:{
-    match:async key=>cache.get(key.url)?.clone(),
-    put:async (key,response)=>cache.set(key.url,response.clone()),
+test('catalog edge cache keys change when publication settings or the completed scan change', async () => {
+  let revision = 0;
+  let checkedAt = fresh.observed_at;
+  const next = '2026-12-05T21:00:00+00:00';
+  const cache = new Map();
+  globalThis.caches = {default: {
+    match: async key => cache.get(key.url)?.clone(),
+    put: async (key, response) => cache.set(key.url, response.clone()),
   }};
-  const env={CATALOG_DB:{prepare:sql=>({sql}),batch:async queries=>queries.map(({sql})=>{
-    if (sql.includes('max(rowid)')) return {results:[{revision:0}]};
-    if (sql.includes('has_hidden')) return {results:[{revision,has_hidden:revision===1?1:0}]};
-    if (sql.startsWith('SELECT canonical_name')&&sql.includes('FROM brands')) {
-      return {results:base.brands.map(row=>({...row,do_not_publish:revision===1?1:0}))};
+  const db = new DatabaseSync(':memory:');
+  db.exec(`
+    CREATE TABLE price_observations(product_key, retailer_key, observed_at, price_cents, source_url, raw_json);
+    CREATE TABLE scanner_offers(offer_key, retailer_key, observed_at, price_cents, source_url, public_json);
+  `);
+  const ledger = db.prepare('INSERT INTO price_observations VALUES (?, ?, ?, ?, ?, ?)');
+  const scanner = db.prepare('INSERT INTO scanner_offers VALUES (?, ?, ?, ?, ?, ?)');
+  const insert = (offer, previousPrice, nextPrice) => {
+    const row = JSON.parse(offer.public_json);
+    ledger.run(offer.offer_key, offer.retailer_key, fresh.observed_at, previousPrice, offer.source_url,
+      JSON.stringify({offer: row}));
+    if (nextPrice) {
+      ledger.run(offer.offer_key, offer.retailer_key, next, nextPrice, offer.source_url,
+        JSON.stringify({offer: row}));
     }
-    return {results:[]};
-  })},ASSETS:{fetch:async()=>Response.json(snapshot)}};
-  const read=async()=> {
-    const pending=[];
-    const response=await worker.fetch(new Request(url+'/data/catalog.json'),env,{waitUntil:p=>pending.push(p)});
-    await Promise.all(pending);
-    return {rows:await response.json(),cache:response.headers.get('X-MNtrees-Catalog-Cache')};
+    scanner.run(offer.offer_key, offer.retailer_key, nextPrice ? next : fresh.observed_at,
+      nextPrice ?? previousPrice, offer.source_url, offer.public_json);
   };
-  assert.deepEqual((await read()).rows.map(row=>row.id),['a','b']);
-  assert.equal((await read()).cache,'HIT');
-  revision=1;
-  assert.deepEqual((await read()).rows.map(row=>row.id),['b']);
-  assert.equal((await read()).cache,'HIT');
-  revision=2;
-  assert.deepEqual((await read()).rows.map(row=>row.id),['a','b']);
+  insert(fresh, 3500, 4000);
+  insert({...fresh, offer_key: 'scanner:scan-b', retailer_key: 'location-b', source_url: url + '/scan-b',
+    public_json: JSON.stringify({...snapshot.catalog[1], id: 'scan-b', store_id: 'location-b',
+      product_name: 'Cultivar B'})}, 4500);
+  const prepare = (sql, params = []) => ({sql, params, bind: (...params) => prepare(sql, params)});
+  const env = {CATALOG_DB: {prepare, batch: async queries => queries.map(({sql, params}) => {
+    if (sql.includes('max(rowid)')) return {results: [{revision: 0}]};
+    if (sql.includes('has_hidden')) return {results: [{revision}]};
+    if (sql.includes('FROM scanner_public_status')) return {results: [{checked_at: checkedAt}]};
+    if (sql.startsWith('SELECT canonical_name') && sql.includes('FROM brands')) {
+      return {results: base.brands.map(row => ({...row, do_not_publish: revision === 1 ? 1 : 0}))};
+    }
+    if (sql.startsWith('SELECT source_key, license_id')) return {results: base.retailers};
+    if (sql.includes('FROM catalog_retailer_redirects')) return {results: base.redirects};
+    if (sql.includes('FROM entity_aliases')) return {results: base.entityAliases};
+    if (sql.includes('FROM price_observations p')) return {results: db.prepare(sql).all(...params)};
+    return {results: []};
+  })}, ASSETS: {fetch: async () => Response.json(snapshot)}};
+  const read = async () => {
+    const pending = [];
+    const response = await worker.fetch(new Request(url + '/data/catalog.json'), env,
+      {waitUntil: p => pending.push(p)});
+    await Promise.all(pending);
+    return {rows: (await response.json()).map(row => [row.id, row.price]),
+      cache: response.headers.get('X-MNtrees-Catalog-Cache')};
+  };
+  assert.deepEqual((await read()).rows, [['scan-a', 35], ['scan-b', 45]]);
+  assert.equal((await read()).cache, 'HIT');
+  const preview = await liveCatalog(new Request(url + '/data/catalog.json'), env, {checkedAt: next});
+  assert.deepEqual((await preview.json()).map(row => [row.id, row.price]), [['scan-a', 40]]);
+  revision = 1;
+  assert.deepEqual((await read()).rows, [['scan-b', 45]]);
+  assert.equal((await read()).cache, 'HIT');
+  revision = 2;
+  assert.deepEqual((await read()).rows, [['scan-a', 35], ['scan-b', 45]]);
+  checkedAt = next;
+  assert.deepEqual((await read()).rows, [['scan-a', 40]]);
+  assert.equal(db.prepare('SELECT count(*) n FROM price_observations').get().n, 3);
 });
 
 test('a withheld product page cannot reappear under an alternate scanner brand', () => {

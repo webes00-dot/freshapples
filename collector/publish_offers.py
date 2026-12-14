@@ -70,8 +70,9 @@ def workflow_token():
     return request_json(request)["value"]
 
 
-def public_listing_ids(headers):
-    request = urllib.request.Request(ENDPOINT, data=b"{}", headers={
+def public_listing_ids(headers, checked_at=None):
+    preview = {"checked_at": checked_at} if checked_at else {}
+    request = urllib.request.Request(ENDPOINT, data=json.dumps(preview).encode(), headers={
         **headers, "X-MNtrees-Scan-Status": "public-ids",
     })
     ids = request_json(request, attempts=30, retry_statuses=(400, 404, 405, 429, 502, 503))
@@ -128,11 +129,13 @@ def main():
     }
     # The prior Worker rejects this body with 400 until the new route is live.
     readiness = urllib.request.Request(
-        ENDPOINT, data=b"{}", headers={**headers, "X-MNtrees-Scan-Status": "ready"},
+        ENDPOINT, data=b"{}", headers={**headers, "X-MNtrees-Scan-Status": "ready-live-scan"},
     )
     request_json(readiness, attempts=18, retry_statuses=(400, 404, 405, 429, 502, 503))
     before = public_listing_ids(headers) if args.status_file else None
     rows = verified_rows(rows, headers)
+    if args.status_file and not rows:
+        raise RuntimeError("No menu offers verified. The previous completed scan is still public.")
     updated = added = recorded = unmapped = quarantined = enriched = 0
     for start in range(0, len(rows), 100):
         request = urllib.request.Request(
@@ -156,7 +159,8 @@ def main():
     if rows and unmapped == len(rows):
         raise RuntimeError("No scanned listings matched a retailer in the catalog database.")
 
-    request = urllib.request.Request(ENDPOINT, data=b"{}", headers={
+    scan_preview = json.dumps({"checked_at": scan["checked_at"]}).encode()
+    request = urllib.request.Request(ENDPOINT, data=scan_preview, headers={
         **headers, "X-MNtrees-Scan-Status": "master-cards",
     })
     print(json.dumps({"master_cards": request_json(request, attempts=18, retry_statuses=(400, 404, 405, 429, 502, 503))}))
@@ -164,7 +168,7 @@ def main():
     if args.status_file:
         report = {
             "checked_at": scan["checked_at"],
-            **public_listing_delta(before, public_listing_ids(headers)),
+            **public_listing_delta(before, public_listing_ids(headers, scan["checked_at"])),
         }
         request = urllib.request.Request(
             ENDPOINT, data=json.dumps(report).encode(),
