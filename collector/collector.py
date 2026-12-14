@@ -191,7 +191,15 @@ def supplemental_category_urls(license_id, primary_url, category_rows):
             seen.add(url.rstrip("/"))
     return found
 
-FLOWHUB_CATEGORIES={"flower","preroll","pre-roll","infused-preroll","vapes","vapes-carts","concentrates"}
+FLOWHUB_CATEGORIES = {"flower", "preroll", "pre-roll", "pre-rolls",
+                      "infused-preroll", "vapes", "vapes-carts",
+                      "vapes-carts-&-disposables", "concentrates"}
+
+
+def flowhub_host(hostname):
+    return hostname == "shop.minneorganix.com" or hostname.endswith(".dispensary.shop")
+
+
 def flowhub_category_pages(html,base_url,limit=7):
     """Only follow first-party cannabis-category URLs already linked by store."""
     base=urllib.parse.urlsplit(base_url)
@@ -202,7 +210,7 @@ def flowhub_category_pages(html,base_url,limit=7):
         if parsed.scheme!="https" or parsed.hostname!=base.hostname:
             continue
         parts=parsed.path.lower().strip("/").split("/")
-        if len(parts)<4 or parts[0] not in ("rec","med") or parts[1] not in FLOWHUB_CATEGORIES or parts[2]!="nb":
+        if len(parts)<4 or parts[0] not in ("rec","med") or urllib.parse.unquote(parts[1]) not in FLOWHUB_CATEGORIES or parts[2]!="nb":
             continue
         url=urllib.parse.urlunsplit((parsed.scheme,parsed.netloc,parsed.path,"",""))
         if url.rstrip("/") !=base_url.rstrip("/") and url not in found:
@@ -210,6 +218,18 @@ def flowhub_category_pages(html,base_url,limit=7):
         if len(found)>=limit:
             break
     return found
+
+def flowhub_offers(html, url, target, checked_at):
+    for offer in extract_flowhub_cards(html, url):
+        source_id = offer.get("source_id", "")
+        reference = source_id or f'{offer["url"]}|{offer["product_name"]}'
+        identity = f'{target["license"]}|{reference}'
+        yield {
+            **offer, "retailer": target["retailer"], "store_id": target["license"],
+            "source_id": source_id, "checked_at": checked_at,
+            "id": hashlib.sha256(identity.encode()).hexdigest()[:20],
+        }
+
 
 def scan_target(target, extra_categories, checked_at, delay):
     statuses, extracted = [], []
@@ -252,23 +272,12 @@ def scan_target(target, extra_categories, checked_at, delay):
                     identity = f'{item["store_id"]}|{item["url"]}|{item["product_name"]}'
                     item["id"] = hashlib.sha256(identity.encode()).hexdigest()[:20]
                     batch.append(item)
-            # Flowhub/dispensary.shop product cards have direct product links
-            # and advertised price text. Extract as review-only until an
-            # independent detail-page validator is implemented.
-            if hostname.endswith(".dispensary.shop"):
-                for offer in extract_flowhub_cards(result["html"], result["url"]):
-                    item = {
-                        **offer, "retailer": target["retailer"],
-                        "store_id": target["license"], "source_id": "",
-                        "checked_at": checked_at,
-                    }
-                    source_identity = f'{item["store_id"]}|{item["url"]}|{item["product_name"]}'
-                    item["id"] = hashlib.sha256(source_identity.encode()).hexdigest()[:20]
-                    batch.append(item)
+            if flowhub_host(hostname):
+                batch.extend(flowhub_offers(result["html"], result["url"], target, checked_at))
             status["menu_pages"] = []
             if primary_page := menu_page(url, result, batch):
                 status["menu_pages"].append(primary_page)
-            if hostname.endswith(".dispensary.shop"):
+            if flowhub_host(hostname):
                 category_pages=flowhub_category_pages(result["html"],result["url"])
                 status["flowhub_category_pages"]=len(category_pages)
                 status["flowhub_category_results"]=[]
@@ -277,12 +286,8 @@ def scan_target(target, extra_categories, checked_at, delay):
                     category_page=fetch(category_url,timeout=9)
                     category_rows=[]
                     if category_page.get("ok") and (urllib.parse.urlsplit(category_page["url"]).hostname or "")==hostname:
-                        for offer in extract_flowhub_cards(category_page["html"],category_page["url"]):
-                            item={**offer,"retailer":target["retailer"],"store_id":target["license"],
-                                  "source_id":"","checked_at":checked_at}
-                            identity=f'{item["store_id"]}|{item["url"]}|{item["product_name"]}'
-                            item["id"]=hashlib.sha256(identity.encode()).hexdigest()[:20]
-                            category_rows.append(item)
+                        category_rows = list(flowhub_offers(category_page["html"], category_page["url"],
+                                                          target, checked_at))
                         batch.extend(category_rows)
                     if covered_page := menu_page(category_url, category_page, category_rows):
                         status["menu_pages"].append(covered_page)
@@ -292,7 +297,8 @@ def scan_target(target, extra_categories, checked_at, delay):
                     })
             # Deduplicate repeated recommended/menu sections before staging.
             batch.sort(key=lambda item: bool(item.get("observed_product_name")))
-            batch = list({(x.get("store_id"), x["url"], x["product_name"]): x for x in batch}.values())
+            batch = list({(x.get("store_id"), x["source_id"] or (x["url"], x["product_name"])): x
+                          for x in batch}.values())
             status["count"] = len(batch)
             status["html_bytes"] = len(result["html"].encode("utf-8"))
             status["visible_price_tokens"] = len(re.findall(r"\$\s*\d+(?:\.\d{2})?", result["html"]))
@@ -333,7 +339,10 @@ def scan_target(target, extra_categories, checked_at, delay):
                         candidates.append({"text": label, "url": urllib.parse.urljoin(result["url"], anchor.group(1))})
                 if candidates:
                     status["product_links_near_prices"].append({"price": match.group(), "anchors": candidates[-3:]})
-            status["extraction"] = "jsonld" if batch else "adapter_needed_or_no_products"
+            status["extraction"] = (
+                "flowhub_html_card" if any(x["source_method"] == "flowhub_html_card_review_only" for x in batch)
+                else "jsonld" if batch else "adapter_needed_or_no_products"
+            )
             extracted.extend(batch)
         else:
             status["error"] = result["error"]

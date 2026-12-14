@@ -48,6 +48,24 @@ class FlowhubAdapterTests(unittest.TestCase):
         self.assertEqual(rows[0]["price"],45)
         self.assertEqual(rows[0]["category"],"Flower")
         self.assertNotIn("very-long-css",rows[0]["product_name"])
+    def test_overlay_link_reads_labeled_sibling_fields_and_excludes_edibles(self):
+        def card(category, path):
+            return f"""
+              <div class="flowhub-product-card">
+                <a class="flowhub-product-card-link" href="/rec/{path}/pdp/p/v/{path}"></a>
+                <span>OFFER BUY 3</span><p class="product-brand">Float Cannabis</p>
+                <p class="product-name">Glitter Bomb - Indica-Dominant Hybrid - 3.5g</p>
+                <p class="product-category">{category}</p>
+                <p class="product-pricing" style="text-decoration:line-through">$58.00</p>
+                <p class="product-pricing">$52.00</p><p class="product-pricing">/ 3.5g</p>
+              </div>"""
+        rows = extract_cards(card("Flower", "flower") + card("Edibles", "edibles"),
+                             "https://shop.minneorganix.com/rec/menu")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["brand"], rows[0]["strain"], rows[0]["price"],
+                          rows[0]["package_g"], rows[0]["source_id"]),
+                         ("Float Cannabis", "Glitter Bomb", 52, 3.5, "flower"))
+
     def test_cultivator_and_strain_are_split_without_guessing(self):
         self.assertEqual(split_brand_and_strain("Rythm Durban Z - 1/4oz"),("RYTHM","Durban Z"))
         self.assertEqual(split_brand_and_strain("Unbound Skywalker OG - 1g Vape Cart"),("Unbound","Skywalker OG"))

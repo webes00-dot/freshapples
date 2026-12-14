@@ -12,6 +12,7 @@ import re
 from urllib.parse import urljoin, urlsplit
 
 from package_weights import priced_weight
+from tymber_adapter import Tree
 
 PRICE=re.compile(r"\$\s*(\d+(?:\.\d{1,2})?)")
 PRODUCT_PATH=re.compile(r"/(?:rec|med)/(?:view/pdp/p|[^/]+/pdp/[^/]+)/v/[^/?#]+",re.I)
@@ -107,7 +108,85 @@ class Cards(HTMLParser):
             self.cards.append(self.active)
             self.active=None
 
+OVERLAY_CATEGORIES = {
+    **CATEGORY,
+    "pre-rolls": "Preroll",
+    "concentrates": "Concentrate",
+}
+
+
+def card_nodes(node):
+    yield node
+    for child in node.children:
+        yield from card_nodes(child)
+
+
+def overlay_cards(html, base_url):
+    """Read the labeled fields next to a Flowhub overlay link."""
+    tree = Tree()
+    tree.feed(html)
+    base = urlsplit(base_url)
+    offers = {}
+    for card in card_nodes(tree.root):
+        if "flowhub-product-card" not in card.attrs.get("class", "").split():
+            continue
+        fields = {}
+        for node in card_nodes(card):
+            for name in node.attrs.get("class", "").split():
+                if name in {"flowhub-product-card-link", "product-name", "product-brand",
+                            "product-category", "product-pricing"}:
+                    fields.setdefault(name, []).append(node)
+        links = fields.get("flowhub-product-card-link", [])
+        if len(links) != 1:
+            continue
+        url = urlsplit(urljoin(base_url, links[0].attrs.get("href", "")))
+        if (url.scheme != "https" or url.netloc != base.netloc
+                or not PRODUCT_PATH.fullmatch(url.path)):
+            continue
+        category_nodes = fields.get("product-category", [])
+        if len(category_nodes) != 1:
+            continue
+        category = OVERLAY_CATEGORIES.get(category_nodes[0].text().casefold())
+        if not category:
+            continue
+        names = fields.get("product-name", [])
+        title = names[0].text() if len(names) == 1 else ""
+        if not title:
+            continue
+        brand_nodes = fields.get("product-brand", [])
+        brand = brand_nodes[0].text() if len(brand_nodes) == 1 else ""
+        pricing = [node.text() for node in fields.get("product-pricing", [])
+                   if "line-through" not in node.attrs.get("style", "")]
+        prices = [match[1] for text in pricing if (match := PRICE.fullmatch(text))]
+        weight, label = priced_weight(" ".join(text for text in pricing if text.startswith("/")))
+        if len(prices) != 1 or not 0 < float(prices[0]) < 10000:
+            continue
+        if category == "Preroll" and re.search(r"\binfused\b", title, re.I):
+            category = "Infused Preroll"
+        variant = url.path.rsplit("/", 1)[-1]
+        offers[variant] = {
+            "url": url._replace(query="", fragment="").geturl(),
+            "source_id": variant,
+            "product_name": title,
+            "observed_product_name": title,
+            "brand": brand,
+            "observed_brand": brand,
+            "strain": title.split(" - ", 1)[0].strip(),
+            "category": category,
+            "package_g": weight,
+            "price": float(prices[0]),
+            "source_method": "flowhub_html_card_review_only",
+            "stock_status": "not_verified",
+            "weight_status": "advertised_card" if weight else "unverified",
+            "raw_source": {"title": title, "weight_label": label,
+                           "price_text": "$" + prices[0], "variant_id": variant},
+        }
+    return list(offers.values())
+
+
 def extract_cards(html,base_url):
+    if "flowhub-product-card-link" in html:
+        return overlay_cards(html, base_url)
     parser=Cards()
     parser.feed(html)
     offers=[]
