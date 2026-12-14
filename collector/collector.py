@@ -25,7 +25,7 @@ from sweed_adapter import (
     PLATFORM_ASSET as SWEED_PLATFORM_ASSET, category_pages as sweed_category_pages, extract_cards as extract_sweed_cards,
 )
 from leafly_adapter import scan_menu as scan_leafly_menu
-from dutchie_adapter import scan_menu as scan_dutchie_menu
+from dutchie_adapter import discover_store, scan_menu as scan_dutchie_menu
 from track_menu_misses import menu_page
 from retailer_closures import is_closed_retailer
 
@@ -236,6 +236,17 @@ def menu_offers(offers, target, checked_at):
         }
 
 
+def linked_flowhub(html, license_id):
+    hosts = set(re.findall(
+        r"""<a\b[^>]*\bhref=["']https://([a-z0-9-]+\.dispensary\.shop)(?:/rec/menu)?/?(?:\?[^"']*)?["']""",
+        html, re.I))
+    # Black Bear links two locations in its shared navigation.
+    if license_id == "DIS-L25-000016-03-AUR":
+        hosts &= {"blackbearowatonna.dispensary.shop"}
+    if len(hosts) == 1:
+        return "https://" + hosts.pop() + "/rec/menu"
+
+
 def scan_target(target, extra_categories, checked_at, delay):
     statuses, extracted = [], []
     url = (target.get("verified_direct_menu_url") or target.get("menu_or_site_url") or "").strip()
@@ -256,6 +267,11 @@ def scan_target(target, extra_categories, checked_at, delay):
         status["connection"] = "reachable" if result["ok"] else "failed"
         status["http_status"] = result.get("status")
         if result["ok"]:
+            store = discover_store(result["url"], result["html"])
+            original, final = map(urllib.parse.urlsplit, (url, result["url"]))
+            if (store and original.path.rstrip("/") == final.path.rstrip("/")
+                    and original.hostname == final.hostname):
+                return scan_dutchie_menu(*store, target["retailer"], target["license"], checked_at)
             batch = [item for node in jsonld_products(result["html"])
                      if (item := extract_product(node, target["retailer"], result["url"], checked_at, target["license"]))]
             # Tymber menu product cards expose linked products and visible prices,
@@ -278,6 +294,11 @@ def scan_target(target, extra_categories, checked_at, delay):
                     item["id"] = hashlib.sha256(identity.encode()).hexdigest()[:20]
                     batch.append(item)
             is_flowhub = flowhub_page(hostname, result["html"])
+            if not batch and not is_flowhub and not target.get("followed_menu"):
+                linked = linked_flowhub(result["html"], target["license"])
+                if linked:
+                    return scan_target(dict(target, verified_direct_menu_url=linked, followed_menu=True),
+                                       extra_categories, checked_at, delay)
             if is_flowhub:
                 batch.extend(menu_offers(extract_flowhub_cards(result["html"], result["url"]), target, checked_at))
             elif SWEEDE_PLATFORM_STATE in result["html"]:
