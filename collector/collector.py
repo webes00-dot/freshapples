@@ -17,6 +17,7 @@ from pathlib import Path
 from tymber_adapter import extract_cards
 from tymber_storefront import category_pages as tymber_category_pages, extract_cards as extract_tymber_category
 import carrot_store
+import cheeky
 from wm_store import scan as scan_wm_store
 from brand_aliases import canonical_brand
 from flowhub_adapter import extract_cards as extract_flowhub_cards
@@ -253,13 +254,26 @@ def linked_flowhub(html, license_id):
         return "https://" + hosts.pop() + "/rec/menu"
 
 
+LINKED_MENUS = {
+    ("MICRO-L24-000066-02-AUR", "https://www.stpaulcannabis.com"): "https://order.stpaulcannabis.com/rec/menu",
+    ("MICRO-L25-001117-01-AUR", "https://shop.thewinonadispensary.com"): "https://shop.thewinonadispensary.com/menu/",
+    ("MICRO-L25-001038-01-AUR", "https://lowcanco.com"): "https://shop.lowcanco.com/shop",
+    ("DIS-L25-000106-02-AUR", "https://farmerscannabisco.com"): "https://shop.farmerscannabisco.com/menu/",
+}
+
+
 def scan_target(target, extra_categories, checked_at, delay):
     statuses, extracted = [], []
     url = (target.get("verified_direct_menu_url") or target.get("menu_or_site_url") or "").strip()
+    url = LINKED_MENUS.get((target["license"], url.rstrip("/")), url)
     status = {"retailer": target["retailer"], "license": target["license"],
               "url": url, "checked_at": checked_at, "connection": "not_tested",
               "extraction": "not_tested", "count": 0}
-    if url.rstrip("/") in carrot_store.STORES:
+    if url.rstrip("/") == cheeky.URL and target["license"] == "MICRO-L25-000908-01-AUR":
+        reports, items = cheeky.scan(status, fetch)
+        return reports, list(menu_offers(items, target, checked_at))
+    carrot = carrot_store.LOCATIONS.get(target["license"])
+    if url.rstrip("/") in carrot_store.STORES or (carrot and url.rstrip("/") == carrot["start"]):
         reports, items = carrot_store.scan(status, fetch)
         return reports, list(menu_offers(items, target, checked_at))
     wm = re.fullmatch(r"https://([a-z0-9-]+\.wm\.store)/(?:discover/?)?", url.rstrip("/") + "/")

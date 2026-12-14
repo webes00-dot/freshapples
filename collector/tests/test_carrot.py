@@ -44,3 +44,26 @@ class CarrotTests(unittest.TestCase):
     def test_title_weight_and_brand(self):
         r = product(dict(ROW,name="RCWM | Example | 1 g | 1 ct",brand="Preroll-IX",unitWeight=1.1),URL,1)
         self.assertEqual((r["brand"],r["strain"],r["package_g"]),("Redwood County Weed Management","Example",1))
+
+    def test_company_boundary(self):
+        from carrot_store import LOCATIONS
+        license_id, config = next(iter(LOCATIONS.items()))
+        page = dict(PAGE, url=config["page"], html=f'{API} carrotSpaceId=123')
+        loc = dict(LOC, id=config["location"], name=config["name"], companyId=-1,
+                   addressLine2="MN " + config["zip"])
+        with patch("carrot_store.request", return_value=dict(locations=[loc])):
+            reports, items = scan(dict(url=config["start"], license=license_id),lambda _:page)
+        self.assertEqual(reports[0]["error"],"location mismatch")
+        self.assertFalse(items)
+
+    def test_cheeky_variants(self):
+        import cheeky, json
+        opt = dict(variantId="a", label="1g", price=20, salePrice=12, onSale=True, inStock=True)
+        row = dict(productId="p",category="Flower",licenseTypes=["REC"],name="Example",brand="Farm",
+                   inStock=True,options=[opt,dict(opt,variantId="b",inStock=False)])
+        def fetch(url):
+            html = f'data-proxy="{cheeky.HOST}"' if url == cheeky.URL else json.dumps(
+                dict(total=2,offset=0,products=[row,dict(row,productId="q",category="Cannabis Edibles")]))
+            return dict(ok=True,url=url,html=html)
+        reports, items = cheeky.scan({},fetch)
+        self.assertEqual([item["price"] for item in items],[12])
