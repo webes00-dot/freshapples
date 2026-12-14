@@ -18,7 +18,7 @@ from tymber_adapter import extract_cards
 from tymber_storefront import category_pages as tymber_category_pages, extract_cards as extract_tymber_category
 from brand_aliases import canonical_brand
 from flowhub_adapter import extract_cards as extract_flowhub_cards
-from retail_menu_adapter import extract_cards as extract_retail_menu_cards
+from retail_menu_adapter import BLAINE, BLAINE_CATEGORIES, blaine_cards, extract_cards as extract_retail_menu_cards
 from sweede_adapter import PLATFORM_STATE as SWEEDE_PLATFORM_STATE, extract_cards as extract_sweede_cards
 from legacy_menu_adapter import extract_cards as extract_legacy_cards
 from sweed_adapter import (
@@ -253,6 +253,16 @@ def scan_target(target, extra_categories, checked_at, delay):
     status = {"retailer": target["retailer"], "license": target["license"],
               "url": url, "checked_at": checked_at, "connection": "not_tested",
               "extraction": "not_tested", "count": 0}
+    if url.rstrip("/") in {BLAINE, *(f"{BLAINE}/{slug}" for slug in BLAINE_CATEGORIES)}:
+        for slug in BLAINE_CATEGORIES:
+            page_url = f"{BLAINE}/{slug}"
+            page = fetch(page_url)
+            valid = page["ok"] and page["url"].rstrip("/") == page_url
+            cards = blaine_cards(page["html"], slug) if valid else []
+            extracted.extend(menu_offers(cards, target, checked_at))
+            statuses.append(dict(status, url=page_url, count=len(cards), extraction="retail_menu_row",
+                                 connection="reachable" if valid else "failed", http_status=page.get("status")))
+        return statuses, extracted
     if settings := target.get("dutchie_menu"):
         return scan_dutchie_menu(url, settings, target["retailer"], target["license"], checked_at)
     if url.rstrip("/") == "https://www.leafly.com/dispensary-info/the-stash-co----minnesota-":

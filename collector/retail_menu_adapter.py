@@ -60,3 +60,52 @@ def extract_cards(html, menu_url):
                 "raw_source": {"title": name, "weight_label": label, "variant_id": sku},
             })
     return offers
+
+
+BLAINE = "https://www.blainedispensary.com/menu"
+BLAINE_CATEGORIES = {"flower": "Flower", "pre-rolls": "Preroll", "vapes": "Vape",
+                     "concentrates": "Concentrates"}
+
+
+def blaine_cards(html, slug):
+    """Match each product heading to the reservation on the same visible row."""
+    if slug not in BLAINE_CATEGORIES:
+        return []
+    tree = Tree()
+    tree.feed(html)
+    offers = {}
+    for row in card_nodes(tree.root):
+        if row.tag != "li" or re.search(r"\b(sold out|out of stock|coming soon)\b", row.text(), re.I):
+            continue
+        nodes = list(card_nodes(row))
+        keys = [n.attrs.get("data-track-product", "") for n in nodes
+                if n.tag == "a" and n.attrs.get("data-track-category") == slug and n.text() == "Reserve"]
+        if len(keys) != 1 or not re.fullmatch(r"[\w-]+", keys[0]):
+            continue
+        path = f"/menu/{slug}/{keys[0]}"
+        titles = [n.text() for n in nodes if n.tag == "a" and n.attrs.get("href") == path]
+        prices = [PRICE.fullmatch(n.text()) for n in nodes if n.tag == "span" and not n.children
+                  and PRICE.fullmatch(n.text())]
+        meta = next(([m.text() for m in n.children] for n in nodes if n.tag == "p"), [])
+        if len(titles) != 1 or not titles[0] or len(prices) != 1 or not meta:
+            continue
+        grams = label_grams(meta[-1])
+        price = float(prices[0][1])
+        if not grams or not 0 < price < 10000:
+            continue
+        name = titles[0]
+        fields = [s for s in meta[:-1] if not re.fullmatch(r"\d+ pack", s, re.I)]
+        brand = fields[0] if fields else ""
+        # Some headings are the brand and the subtitle contains the product.
+        if re.search(r"\d\s*g\b", brand, re.I):
+            name, brand = brand, name
+        elif len(fields) > 1 and re.sub(r"\s", "", name.lower()) == re.sub(r"\s", "", brand.lower()):
+            name = fields[1]
+        key = "blaine:" + path
+        offers[key] = dict(url=f"{BLAINE}/{slug}/{keys[0]}", source_id=key, product_name=name,
+                           observed_product_name=name, brand=brand, observed_brand=brand, strain="",
+                           category=BLAINE_CATEGORIES[slug], package_g=grams, price=price,
+                           source_method="retail_menu_row", stock_status="not_verified",
+                           weight_status="advertised_card",
+                           raw_source=dict(title=name, weight_label=meta[-1], variant_id=key))
+    return list(offers.values())
