@@ -15,10 +15,15 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 from tymber_adapter import extract_cards
+from tymber_storefront import category_pages as tymber_category_pages, extract_cards as extract_tymber_category
 from brand_aliases import canonical_brand
 from flowhub_adapter import extract_cards as extract_flowhub_cards
+from retail_menu_adapter import extract_cards as extract_retail_menu_cards
+from sweede_adapter import PLATFORM_STATE as SWEEDE_PLATFORM_STATE, extract_cards as extract_sweede_cards
 from legacy_menu_adapter import extract_cards as extract_legacy_cards
-from sweed_adapter import PLATFORM_ASSET as SWEED_PLATFORM_ASSET, extract_cards as extract_sweed_cards
+from sweed_adapter import (
+    PLATFORM_ASSET as SWEED_PLATFORM_ASSET, category_pages as sweed_category_pages, extract_cards as extract_sweed_cards,
+)
 from leafly_adapter import scan_menu as scan_leafly_menu
 from dutchie_adapter import scan_menu as scan_dutchie_menu
 from track_menu_misses import menu_page
@@ -196,31 +201,31 @@ FLOWHUB_CATEGORIES = {"flower", "preroll", "pre-roll", "pre-rolls",
                       "vapes-carts-&-disposables", "concentrates"}
 
 
-def flowhub_host(hostname):
-    return hostname == "shop.minneorganix.com" or hostname.endswith(".dispensary.shop")
+def flowhub_page(hostname, html):
+    return hostname.endswith(".dispensary.shop") or "flowhub-product-card-link" in html
 
 
 def flowhub_category_pages(html,base_url,limit=7):
     """Only follow first-party cannabis-category URLs already linked by store."""
     base=urllib.parse.urlsplit(base_url)
-    found=[]
+    menu_type = base.path.strip("/").split("/", 1)[0]
+    found = {}
     for href in re.findall(r'<a\b[^>]*\bhref=["\']([^"\']+)["\']',html,re.I):
         dest=urllib.parse.urljoin(base_url,href)
         parsed=urllib.parse.urlsplit(dest)
         if parsed.scheme!="https" or parsed.hostname!=base.hostname:
             continue
         parts=parsed.path.lower().strip("/").split("/")
-        if len(parts)<4 or parts[0] not in ("rec","med") or urllib.parse.unquote(parts[1]) not in FLOWHUB_CATEGORIES or parts[2]!="nb":
+        if (len(parts) != 4 or parts[0] != (menu_type if menu_type in ("rec","med") else "rec")
+                or urllib.parse.unquote(parts[1]) not in FLOWHUB_CATEGORIES or parts[2] not in ("nb", "c")):
             continue
         url=urllib.parse.urlunsplit((parsed.scheme,parsed.netloc,parsed.path,"",""))
-        if url.rstrip("/") !=base_url.rstrip("/") and url not in found:
-            found.append(url)
-        if len(found)>=limit:
-            break
-    return found
+        if url.rstrip("/") != base_url.rstrip("/") and (parts[1] not in found or parts[2] == "nb"):
+            found[parts[1]] = url
+    return list(found.values())[:limit]
 
-def flowhub_offers(html, url, target, checked_at):
-    for offer in extract_flowhub_cards(html, url):
+def menu_offers(offers, target, checked_at):
+    for offer in offers:
         source_id = offer.get("source_id", "")
         reference = source_id or f'{offer["url"]}|{offer["product_name"]}'
         identity = f'{target["license"]}|{reference}'
@@ -272,12 +277,17 @@ def scan_target(target, extra_categories, checked_at, delay):
                     identity = f'{item["store_id"]}|{item["url"]}|{item["product_name"]}'
                     item["id"] = hashlib.sha256(identity.encode()).hexdigest()[:20]
                     batch.append(item)
-            if flowhub_host(hostname):
-                batch.extend(flowhub_offers(result["html"], result["url"], target, checked_at))
+            is_flowhub = flowhub_page(hostname, result["html"])
+            if is_flowhub:
+                batch.extend(menu_offers(extract_flowhub_cards(result["html"], result["url"]), target, checked_at))
+            elif SWEEDE_PLATFORM_STATE in result["html"]:
+                batch.extend(menu_offers(extract_sweede_cards(result["html"], result["url"]), target, checked_at))
+            elif 'class="prow"' in result["html"]:
+                batch.extend(menu_offers(extract_retail_menu_cards(result["html"], result["url"]), target, checked_at))
             status["menu_pages"] = []
             if primary_page := menu_page(url, result, batch):
                 status["menu_pages"].append(primary_page)
-            if flowhub_host(hostname):
+            if is_flowhub:
                 category_pages=flowhub_category_pages(result["html"],result["url"])
                 status["flowhub_category_pages"]=len(category_pages)
                 status["flowhub_category_results"]=[]
@@ -286,14 +296,36 @@ def scan_target(target, extra_categories, checked_at, delay):
                     category_page=fetch(category_url,timeout=9)
                     category_rows=[]
                     if category_page.get("ok") and (urllib.parse.urlsplit(category_page["url"]).hostname or "")==hostname:
-                        category_rows = list(flowhub_offers(category_page["html"], category_page["url"],
-                                                          target, checked_at))
+                        category_rows = list(menu_offers(extract_flowhub_cards(category_page["html"], category_page["url"]),
+                                                         target, checked_at))
                         batch.extend(category_rows)
                     if covered_page := menu_page(category_url, category_page, category_rows):
                         status["menu_pages"].append(covered_page)
                     status["flowhub_category_results"].append({
                         "url":category_url,"reachable":category_page.get("ok",False),
                         "offers":len(category_rows)
+                    })
+            tymber_pages = tymber_category_pages(result["html"], result["url"]) if not menu_card_adapter else []
+            sweed_pages = sweed_category_pages(result["html"], result["url"]) if SWEED_PLATFORM_ASSET in result["html"] else []
+            if tymber_pages or sweed_pages:
+                status["native_category_results"] = []
+                for category_url in tymber_pages or sweed_pages:
+                    category_page = fetch(category_url, timeout=9)
+                    rows, meta = [], {}
+                    if category_page.get("ok") and urllib.parse.urlsplit(category_page["url"]).hostname == hostname:
+                        if tymber_pages:
+                            rows, meta = extract_tymber_category(category_page["html"], category_page["url"])
+                        else:
+                            rows = [{**offer, "source_method": "sweed_html_card",
+                                     "observed_brand": offer["brand"], "weight_status": "advertised_card"}
+                                    for offer in extract_sweed_cards(category_page["html"], category_page["url"])]
+                    category_rows = list(menu_offers(rows, target, checked_at))
+                    batch.extend(category_rows)
+                    if covered_page := menu_page(category_url, category_page, category_rows):
+                        status["menu_pages"].append(covered_page)
+                    status["native_category_results"].append({
+                        "url": category_url, "reachable": category_page["ok"], "offers": len(category_rows),
+                        "advertised_total": meta.get("total_count"),
                     })
             # Deduplicate repeated recommended/menu sections before staging.
             batch.sort(key=lambda item: bool(item.get("observed_product_name")))
@@ -340,8 +372,8 @@ def scan_target(target, extra_categories, checked_at, delay):
                 if candidates:
                     status["product_links_near_prices"].append({"price": match.group(), "anchors": candidates[-3:]})
             status["extraction"] = (
-                "flowhub_html_card" if any(x["source_method"] == "flowhub_html_card_review_only" for x in batch)
-                else "jsonld" if batch else "adapter_needed_or_no_products"
+                batch[-1]["source_method"].removesuffix("_review_only") if batch
+                else "adapter_needed_or_no_products"
             )
             extracted.extend(batch)
         else:
