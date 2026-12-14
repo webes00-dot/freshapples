@@ -61,7 +61,10 @@ class CarrotTests(unittest.TestCase):
         opt = dict(variantId="a", label="1g", price=20, salePrice=12, onSale=True, inStock=True)
         row = dict(productId="p",category="Flower",licenseTypes=["REC"],name="Example",brand="Farm",
                    inStock=True,options=[opt,dict(opt,variantId="b",inStock=False)])
-        def fetch(url):
+        failures = [504]
+        def fetch(url, timeout):
+            if failures and url != cheeky.URL:
+                return dict(ok=False,status=failures.pop())
             html = f'data-proxy="{cheeky.HOST}"' if url == cheeky.URL else json.dumps(
                 dict(total=2,offset=0,products=[row,dict(row,productId="q",category="Cannabis Edibles")]))
             return dict(ok=True,url=url,html=html)

@@ -7,18 +7,26 @@ HOST = "https://flowhub-proxy.frostycs.workers.dev"
 CATEGORIES = {"Preroll":"Preroll", "Flower":"Flower", "Vapes":"Vape", "Concentrates":"Concentrates"}
 
 
+def read_page(fetch, url):
+    for attempt in range(3):
+        result = fetch(url, timeout=25)
+        if result.get("ok") or result.get("status") not in (None, 408, 502, 503, 504):
+            return result
+    return result
+
+
 def scan(status, fetch):
     report = dict(status, connection="failed", extraction="cheeky_menu")
     try:
-        page = fetch(URL)
+        page = read_page(fetch, URL)
         if not page.get("ok") or page["url"].rstrip("/") != URL or f'data-proxy="{HOST}"' not in page["html"]:
             raise ValueError("storefront changed")
         items = {}
         seen = set()
         total = None
-        for _ in range(50):
-            url = f"{HOST}/products?limit=24&offset={len(seen)}&group=product"
-            response = fetch(url)
+        for _ in range(12):
+            url = f"{HOST}/products?limit=100&offset={len(seen)}&group=product"
+            response = read_page(fetch, url)
             if not response.get("ok") or response["url"] != url:
                 raise ValueError("menu unavailable")
             data = json.loads(response["html"])
