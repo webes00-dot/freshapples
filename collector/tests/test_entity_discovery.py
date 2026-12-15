@@ -100,6 +100,15 @@ class EntityDiscoveryTests(unittest.TestCase):
             db.execute(OPERATIONS[command["operation"]]["sql"], command["params"])
         self.assertEqual(db.execute("SELECT count(*) FROM review_queue").fetchone(), (1,))
 
+    def test_buds_is_never_discovered_as_a_brand(self):
+        indexes = {"brand": Names([], []), "strain": Names([], [])}
+        offers = [{"url": "https://example.com/store/one", "store_id": "store-one",
+                   "category": "Flower", "source_method": "legacy_html_card",
+                   "observed_brand": label, "observed_strain": "Purple Octane"}
+                  for label in ("Buds", " BUDS ", "buds.")]
+        commands, _ = discover_products(offers, indexes, publish_observed_brands=True)
+        self.assertNotIn("publish_observed_brand", [command["operation"] for command in commands])
+
     def test_publish_single_observed_brand_and_skip_an_existing_alias(self):
         db = sqlite3.connect(":memory:")
         db.executescript("""

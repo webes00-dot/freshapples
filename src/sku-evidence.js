@@ -1,4 +1,5 @@
 import catalogModel from '../catalog-model.js';
+import { isUnknownBrand } from './deli-brand.js';
 import { explicitWeight, offerQuality } from './offer-quality.js';
 
 const priorSkuQuery = `
@@ -45,7 +46,7 @@ const titleKey = value => String(value ?? '').trim().toLowerCase();
 const variantKey = offer => [offer.source_id, offer.raw_source?.variant_id].find(present) || '';
 const categoryKey = offer => present(offer.category) ? catalogModel.typeOf(offer) : '';
 const fields = ['strain', 'brand', 'category', 'package_g'];
-const missing = (offer, field) => field === 'package_g' ? offer.package_g == null : !present(offer[field]);
+const missing = (offer, field) => field === 'package_g' ? offer.package_g == null : field === 'brand' ? isUnknownBrand(offer.brand) : !present(offer[field]);
 
 function locator(value) {
   try {
@@ -66,7 +67,7 @@ function sameRetailerVariant(offer, prior) {
 }
 
 function sameCatalogProduct(offer, prior) {
-  if (!present(offer.brand) || !categoryKey(offer) || !present(offer.product_name)) return false;
+  if (isUnknownBrand(offer.brand) || !categoryKey(offer) || !present(offer.product_name)) return false;
   if (titleKey(offer.product_name) !== titleKey(prior.product_name)
       || brandKey(offer.brand) !== brandKey(prior.brand) || categoryKey(offer) !== categoryKey(prior)) return false;
   // A name without a package size can be used on several variants. Require

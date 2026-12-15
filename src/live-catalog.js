@@ -1,4 +1,5 @@
 import catalogModel from '../catalog-model.js';
+import { hasDeliBrandLabel, isUnknownBrand, normalizeDeliBrand, unconfirmedBrand } from './deli-brand.js';
 import { publicationRules, publicationQueries } from './catalog-publication.js';
 import { monthlyMarketPrices } from './market-prices.js';
 import { latestScanQuery } from './scan-status.js';
@@ -184,6 +185,8 @@ function listingKey(offer) {
 
 export function mergeCatalog(snapshot, {retailers, brands, strains, offers, retiredLinks = [],
   redirects = [], entityAliases = [], blockedProducts, includeUnpublished = false, liveOnly = false, masterCards}) {
+  // Generic product-format placeholders are never actual brand cards.
+  brands = brands.filter(row => !isUnknownBrand(row.canonical_name));
   const publication = publicationRules(includeUnpublished ? {} : {
     retailers, brands, strains, redirects, entityAliases, blockedProducts,
     legacyRetailers: snapshot.retailers, legacyBrands: snapshot.brands,
@@ -253,8 +256,9 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
     }
   }
 
-  const catalogBrands = new Map(snapshot.brands.map(brand => [normalize(brand.name), brand]));
-  const legacyBrandName = directoryIndex(snapshot.brands, 'name');
+  const legacyBrands = snapshot.brands.filter(row => !isUnknownBrand(row.name));
+  const catalogBrands = new Map(legacyBrands.map(brand => [normalize(brand.name), brand]));
+  const legacyBrandName = directoryIndex(legacyBrands, 'name');
   const brandTags = new Map((snapshot.business_tags?.brands || []).map(tag => [normalize(tag.name), tag]));
   const findLiveBrandName = directoryIndex(brands.filter(row =>
     row.research_status !== 'scanner_hold' || row.do_not_publish === 1), 'canonical_name');
@@ -278,7 +282,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
     }
     if (key !== normalize(row.canonical_name)) catalogBrands.delete(key);
   }
-  const findBrand = name => findLiveBrand(name) || legacyAliases.get(normalize(name));
+  const findBrand = name => isUnknownBrand(name) ? undefined : findLiveBrand(name) || legacyAliases.get(normalize(name));
   const inheritedTags = new Map();
   for (const [key, tag] of brandTags) {
     const row = findBrand(tag.name);
@@ -393,6 +397,8 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
   }
 
   function enrich(offer) {
+    const deli = hasDeliBrandLabel(offer);
+    if (deli) offer = normalizeDeliBrand(offer);
     const retailer = catalogRetailers.get(offer.retailer_id);
     const munchiezHalleBerry = /^munch(?:iez)? cannabis(?: co| mn)?$/.test(normalize(offer.retailer))
       && normalize(offer.strain) === 'halle berry' && catalogModel.typeOf(offer) === 'Preroll';
@@ -407,11 +413,13 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
     const isFlowerShop = offer.retailer_id === flowerShopRetailer
       || offer.retailer_id === 'RESEARCH-PRICED-128';
     const menuTitle = isFlowerShop ? flowerShopHeading(offer.product_name, form === 'Preroll') : offer.product_name;
-    const menuIdentity = reviewedIdentity || readMenuIdentity({...offer, product_name: menuTitle});
+    const menuIdentity = reviewedIdentity || readMenuIdentity({...offer, product_name: menuTitle, ...(deli && isUnknownBrand(offer.brand) ? {brand:'', reviewed_identity:false, product_family_decision:undefined} : {})});
     const brandCorrection = Object.hasOwn(reviewedOfferBrands, offer.id) ? reviewedOfferBrands[offer.id] : null;
     const confirmedBrand = !keepReviewedFields && !reviewedIdentity && brandCorrection && brandCorrection.productName === offer.product_name
       ? findBrand(brandCorrection.brand)?.canonical_name || brandCorrection.brand : '';
-    const displayBrand = keepReviewedFields ? offer.brand : confirmedBrand || menuIdentity?.brand || brand?.canonical_name || offer.brand;
+    const displayBrand = deli
+      ? [reviewedIdentity?.brand, confirmedBrand, menuIdentity?.brand, brand?.canonical_name, offer.brand].find(name => !isUnknownBrand(name)) || unconfirmedBrand
+      : keepReviewedFields ? offer.brand : confirmedBrand || menuIdentity?.brand || brand?.canonical_name || offer.brand;
     const isNorthpark = catalogModel.canonicalBrand(displayBrand) === 'Northpark Cannabis';
     const menuStrain = menuIdentity?.strain || offer.menu_strain;
     const declaredStrain = menuStrain || offer.master_strain;
@@ -446,6 +454,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
         menu_brand: isNorthpark ? 'Northpark Cannabis' : (keepReviewedFields && offer.menu_brand) || confirmedBrand || menuIdentity?.brand || (!keepReviewedFields && brand && normalize(offer.brand) !== normalize(brand.canonical_name)
           ? brand.canonical_name : ''),
       }),
+      ...(deli && {brand: displayBrand, brand_family: displayBrand, menu_brand: displayBrand}),
     };
   }
 
@@ -495,7 +504,8 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
       id: offer.id, retailer_id: offer.store_id, retailer: offer.retailer,
       strain: offer.strain || offer.product_name, brand: offer.brand || '',
       product_name: offer.product_name, category: observedCategory(offer), package_g: offer.package_g,
-      observed_brand: offer.observed_brand,
+      observed_brand: offer.observed_brand, source_brand_label: offer.source_brand_label,
+      ...(hasDeliBrandLabel(offer) && {brand_family:offer.brand_family, menu_brand:offer.menu_brand}),
       url: row.source_url, source_id: offer.source_id, availability_status: 'listed',
       ...reviewedListingFields(offer),
       ...scannerObservation(row, offer),
@@ -533,23 +543,24 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
     const [heading] = catalogModel.groupOffers([offer]);
     const display = heading?.offers[0];
     const strainName = display?.displayStrain;
-    const displayBrand = display?.displayBrand || catalogModel.enriched(offer).displayBrand;
+    const displayBrand = hasDeliBrandLabel(offer) ? offer.brand : display?.displayBrand || catalogModel.enriched(offer).displayBrand;
     const brandName = legacyBrandName(displayBrand)?.name || displayBrand;
     const strain = findStrain(strainName);
     const brand = findBrand(brandName);
     const linkedStrain = masterStrainRows.has(strain) ? strain : null;
+    const unconfirmedDeli = hasDeliBrandLabel(offer) && isUnknownBrand(brandName);
     if (!retailer || !linkedStrain || !brand) {
       masterCards.missing?.({
         offer, retailer, strain: linkedStrain, brand,
-        strainName, brandName: brandName === 'Brand not confirmed' ? '' : brandName,
+        strainName, brandName: isUnknownBrand(brandName) ? '' : brandName,
       });
-      return [];
+      if (!retailer || !linkedStrain || !unconfirmedDeli) return [];
     }
-    if (retailer.do_not_publish || linkedStrain.do_not_publish || brand.do_not_publish) return [];
+    if (retailer.do_not_publish || linkedStrain.do_not_publish || brand?.do_not_publish) return [];
     return [{
       ...offer, retailer_id: retailer.license_id || retailer.source_key, retailer: retailer.display_name,
       master_strain: linkedStrain.canonical_name, menu_strain: linkedStrain.canonical_name,
-      brand: brand.canonical_name, menu_brand: brand.canonical_name, brand_family: brand.canonical_name,
+      brand: brand?.canonical_name || unconfirmedBrand, menu_brand: brand?.canonical_name || unconfirmedBrand, brand_family: brand?.canonical_name || unconfirmedBrand,
       master_identity: true,
     }];
   });
@@ -572,7 +583,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
       && (!masterCards || findBrand(row.name)?.canonical_name === row.name)),
     business_tags: {
       ...snapshot.business_tags,
-      brands: [...brandTags.values()].filter(row => !publication.brandHidden(row.name)),
+      brands: [...brandTags.values()].filter(row => !isUnknownBrand(row.name) && !publication.brandHidden(row.name)),
       ...(snapshot.business_tags?.retailers && {
         retailers: snapshot.business_tags.retailers.filter(row => !retailerHidden(row)),
       }),

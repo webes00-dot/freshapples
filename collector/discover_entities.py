@@ -370,7 +370,7 @@ def discover_products(offers, indexes, *, publish_observed_brands=False):
             continue
         category = key(offer.get("category"))
         observed_brand = offer.get("observed_brand")
-        brand = canonical_brand(observed_brand) if acceptable(observed_brand) else ""
+        brand = canonical_brand(observed_brand) if acceptable(observed_brand) and key(observed_brand) != "buds" else ""
         title = offer.get("observed_product_name")
         explicit_strain = offer.get("observed_strain")
         strain = ""

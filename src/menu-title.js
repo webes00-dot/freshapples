@@ -56,7 +56,7 @@ const vapeHeadingSuffix = /\s*(?:[-–—]\s*)?(?:(?:indica|sativa|hybrid)\s+)?(
 const allInOneTitle = /\b(?:all[- ]in[- ]one|aio)\s+vape\s*[-–—:]\s*\d*\.?\d+\s*g(?:rams?)?\s+(?:mixed\s+)?(.+)$/i;
 const blendSuffix = /\/\s*mixed\s+strains?$/i;
 const badderDetail = /^(?:\d*\.?\d+\s*g(?:m|rams?)?\s+)?(?:(?:live|cured)\s+)?(?:badder|budder)$/i;
-const unsafeHeading = value => potency.test(value) && !/[a-z]/i.test(value.replace(/(?:total|THC|CBD)/ig, ''))
+const unsafeHeading = value => catalogModel.isDeliBrandLabel(value) || potency.test(value) && !/[a-z]/i.test(value.replace(/(?:total|THC|CBD)/ig, ''))
   || menuDetail.test(value) || badderDetail.test(value) || vapePackage.test(value) || packaging.test(value) || weightedGrade.test(value);
 
 // Menu labels that are absent from the brand directory, or name a product line.
@@ -79,12 +79,13 @@ const menuBrandNames = {
 };
 
 function brandIndex(directory) {
+  directory = directory.filter(brand => !catalogModel.isDeliBrandLabel(brand.name));
   const canonical = new Map(directory.map(brand => [normalize(brand.name), brand.name]));
   const names = new Map();
   for (const brand of directory) {
     for (const name of brand.aliases || []) {
       const key = normalize(name);
-      if (!key) continue;
+      if (!key || catalogModel.isDeliBrandLabel(name)) continue;
       if (names.has(key) && names.get(key) !== brand.name) names.set(key, null);
       else names.set(key, brand.name);
     }

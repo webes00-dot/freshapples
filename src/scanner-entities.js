@@ -1,3 +1,4 @@
+import { isUnknownBrand } from './deli-brand.js';
 import queries from './scanner-entity-queries.json' with { type: 'json' };
 import { scannerRun } from './scanner-ingest.js';
 
@@ -23,11 +24,11 @@ function secureUrl(value) {
 }
 
 function validBrandPublication([name, rawEvidence]) {
-  if (!validName(name) || typeof rawEvidence !== 'string') return false;
+  if (!validName(name) || isUnknownBrand(name) || typeof rawEvidence !== 'string') return false;
   try {
     const evidence = JSON.parse(rawEvidence);
     return evidence.source === 'scanner' && evidence.name === name
-      && validName(evidence.observed_brand)
+      && validName(evidence.observed_brand) && !isUnknownBrand(evidence.observed_brand)
       && secureUrl(evidence.url)
       && Array.isArray(evidence.supporting_urls) && evidence.supporting_urls.length >= 1
       && evidence.supporting_urls.length <= 3 && evidence.supporting_urls.includes(evidence.url)
