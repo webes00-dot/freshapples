@@ -312,3 +312,23 @@ test('Buds is deli flower, not a brand; recover only explicit brand evidence and
   const currentOnly = mergeCatalog({...snapshot,catalog:[generic]}, {...base,offers:[],liveOnly:true,masterCards:{}});
   assert.deepEqual(currentOnly.catalog,[]);
 });
+
+test('Anoka-style Buds title fields preserve reported brands and publish unconfirmed deli flower', () => {
+  const observed = (id, title, strain, brand) => ({...fresh,offer_key:'scanner:'+id,retailer_key:'location-a',
+    source_url:url+'/'+id,public_json:JSON.stringify({id,store_id:'location-a',retailer:'Example — A',
+      product_name:title,strain,brand,category:'Flower',package_g:3.5,observed_brand:brand})});
+  const data = mergeCatalog(snapshot,{...base,liveOnly:true,masterCards:{},offers:[
+    observed('unknown','Cultivar A | Buds | 3.5g','Cultivar A',''),
+    observed('missing','Cultivar A | Buds | 3.5g','',''),
+    observed('named','Cultivar A | Buds | 3.5g','Cultivar A','Named Cultivator'),
+    observed('other','Named Cultivator | Buds | Cultivar A','','Named Cultivator'),
+    observed('notdeli','Cultivar A | Flower | 3.5g','Cultivar A','Named Cultivator'),
+  ]});
+  assert.deepEqual(data.catalog.map(row=>[row.id,row.master_strain,row.brand,row.product_variant||'']),[
+    ['unknown','Cultivar A','Brand not confirmed','Deli Style'],
+    ['missing','Cultivar A','Brand not confirmed','Deli Style'],
+    ['named','Cultivar A','Named Cultivator','Deli Style'],
+    ['other','Cultivar A','Named Cultivator','Deli Style'],
+    ['notdeli','Cultivar A','Named Cultivator',''],
+  ]);
+});

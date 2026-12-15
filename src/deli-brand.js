@@ -6,8 +6,14 @@ export const isUnknownBrand = value => !String(value ?? '').trim() || isDeliBran
   || /^(?:unknown(?: brand)?|brand not confirmed|no brand|unbranded|n\/a)$/i.test(String(value).trim());
 
 const brandFields = ['brand', 'menu_brand', 'brand_family', 'observed_brand'];
+// Weedmaps titles commonly use "Cultivar | Buds | 3.5g", even when
+// the actual brand is provided in separate structured metadata.
+const hasBudsTitleField = value => String(value ?? '').includes('|')
+  && String(value).split('|').some(isDeliBrandLabel);
 export const hasDeliBrandLabel = offer => isDeliBrandLabel(offer.source_brand_label)
-  || brandFields.some(field => isDeliBrandLabel(offer[field]));
+  || brandFields.some(field => isDeliBrandLabel(offer[field]))
+  || [offer.product_name, offer.raw_scanned_product_name, offer.raw_source?.title,
+    offer.raw_source?.observed_title].some(hasBudsTitleField);
 
 // Preserve the source designation separately. Do not infer a cultivator from
 // strain alone, nor allow a product format to become a manufacturer.
