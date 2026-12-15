@@ -669,8 +669,10 @@ function cleanStrain(o){
  if(!raw||isMerchField(raw)||/^(?:510\s*vape[- ]?ix|pre[- ]?roll[- ]?x|bag[- ]?ix)$/i.test(raw))return "Strain not specified";
  return /^ak[- ]?47$/i.test(raw)?"AK-47":raw;
 }
+function isDeliBrandLabel(name){return simplify(name)==="buds";}
 function canonicalBrand(name){
  const raw=String(name||"").trim(),key=simplify(raw);
+ if(isDeliBrandLabel(raw))return "";
  if(/^(?:feelin ?mn|feel n mn)$/.test(key))return "Feelin' MN";
  if(key==="popcorn"||key==="zips"||key==="zips cannabis")return "Zips";
  if(key==="avio supply co"||key==="avio supply company")return "Avio";
@@ -765,7 +767,7 @@ function canonicalListingHeading(value, form){
 }
 function enriched(o){
  const offer=baseEnriched(o);
- if(o.master_identity)return {...offer,displayStrain:o.master_strain,displayBrand:o.brand};
+ if(o.master_identity)return {...offer,displayStrain:o.master_strain,displayBrand:isDeliBrandLabel(o.brand)?"Brand not confirmed":o.brand};
  const aurora=auroraResinIdentity(o,offer.displayType);
  return aurora ? {...offer,displayStrain:aurora.strain,extract_type:aurora.extract_type}
   : {...offer,displayStrain:canonicalListingHeading(offer.displayStrain,offer.displayType)};
@@ -1077,7 +1079,7 @@ function groupOffers(input){
   // Canonicalize after master_strain fallback: legacy published names must
   // not create duplicate cards when an approved alias already exists.
   if(original.menu_strain)o.displayStrain=original.menu_strain;
-  if(original.menu_brand)o.displayBrand=canonicalBrand(original.menu_brand);
+  if(original.menu_brand)o.displayBrand=canonicalBrand(original.menu_brand)||"Brand not confirmed";
   o.displayStrain=auroraResinIdentity(original,o.displayType)?.strain || canonicalPublishedHeading(canonicalListingHeading(o.displayStrain,o.displayType));
   if(!isValidDisplayStrain(o.displayStrain))continue;
   // Keep the owner-approved comparison grouping after all source name overrides.
@@ -1100,7 +1102,7 @@ function groupOffers(input){
   if(/^rewind\b/i.test(o.displayStrain))continue;
   if(original.master_identity){
     o.displayStrain=original.master_strain;
-    o.displayBrand=original.brand;
+    o.displayBrand=isDeliBrandLabel(original.brand)?"Brand not confirmed":original.brand;
   }
   const key=simplify(o.displayStrain);
   if(!byKey.has(key))byKey.set(key,{strain:o.displayStrain,type:o.displayType,brand:o.displayBrand,offers:[]});
@@ -1125,5 +1127,5 @@ function groupOffers(input){
  }
  return [...byKey.values()].sort((a,b)=>a.strain.localeCompare(b.strain)||a.brand.localeCompare(b.brand)||a.type.localeCompare(b.type));
 }
-return {typeOf,auroraResinIdentity,extractTypeOf,extractCategoriesIn,extractFormOf,productFormFilters,matchesTypeFilter,offerTypeLabel,priceCategoryOf,extractPriceCategories,packOf,halfGramFivePack,northparkPrerollPack,hasUnverifiedProductForm,renderedDecimalWeight,filterSize,cleanStrain,canonicalBrand,canonicalListingHeading,menuStrainType,enriched,groupOffers,priceComparisonMinimums,rankPriceCaptures,isTincture};
+return {typeOf,auroraResinIdentity,extractTypeOf,extractCategoriesIn,extractFormOf,productFormFilters,matchesTypeFilter,offerTypeLabel,priceCategoryOf,extractPriceCategories,packOf,halfGramFivePack,northparkPrerollPack,hasUnverifiedProductForm,renderedDecimalWeight,filterSize,cleanStrain,canonicalBrand,isDeliBrandLabel,canonicalListingHeading,menuStrainType,enriched,groupOffers,priceComparisonMinimums,rankPriceCaptures,isTincture};
 });

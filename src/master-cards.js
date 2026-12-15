@@ -1,3 +1,4 @@
+import { isUnknownBrand } from './deli-brand.js';
 import { publicationKey } from './catalog-publication.js';
 import { liveCatalog } from './live-catalog.js';
 
@@ -39,7 +40,7 @@ export async function reconcileMasterCards(request, env, {dryRun = false, checke
         unidentifiedStrain++;
         missingFields.push('strain');
       }
-      if (!brand && !named(brandName)) {
+      if (!brand && (!named(brandName) || isUnknownBrand(brandName))) {
         unidentifiedBrand++;
         missingFields.push('brand');
       }
@@ -47,7 +48,7 @@ export async function reconcileMasterCards(request, env, {dryRun = false, checke
         unidentified.set(String(offer.id), JSON.stringify({missing: missingFields, url: offer.url,
           retailer: offer.retailer, product_name: offer.product_name, strain: strainName, brand: brandName}));
       }
-      if (!retailer || brand || !named(brandName)) return;
+      if (!retailer || brand || !named(brandName) || isUnknownBrand(brandName)) return;
       const key = 'brand:' + publicationKey(brandName);
       if (deleted.has(key) || candidates.has(key)) return;
       candidates.set(key, {

@@ -1,5 +1,6 @@
 import { retailerClosure } from './retailer-closures.js';
 import { isEdibleOffer, offerQuality } from './offer-quality.js';
+import { normalizeDeliBrand } from './deli-brand.js';
 import { readSkuEvidence, resolveSku } from './sku-evidence.js';
 
 const KNOWN_RETAILER = `EXISTS (
@@ -82,7 +83,8 @@ FROM flagged f WHERE NOT EXISTS (
 export function assessScannerRows(rows, skuEvidence = []) {
   const accepted = [], held = [];
   for (const offer of rows) {
-    const resolved = resolveSku(offer, skuEvidence);
+    if (isEdibleOffer(offer)) continue;
+    const resolved = resolveSku(normalizeDeliBrand(offer), skuEvidence);
     if (isEdibleOffer(resolved)) continue;
     const {grams, reasons} = offerQuality(resolved);
     if (reasons.length) held.push({offer, reasons});

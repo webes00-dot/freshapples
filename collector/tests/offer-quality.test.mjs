@@ -98,3 +98,19 @@ test('scanner fills an exact retailer variant from recorded evidence before vali
   ]);
   db.close();
 });
+
+test('Buds format never supplies SKU brand evidence; exact previously identified variant can do so', () => {
+  const generic = {id:'deli',store_id:'store',source_id:'variant-1',url:'https://example.com/products/deli',
+    product_name:'Purple Octane 4g',strain:'Purple Octane',brand:'Buds',category:'Flower',
+    package_g:4,price_cents:4000,checked_at:'2026-12-15T16:00:00+00:00'};
+  const prior = {...generic, id:'previous',brand:'Named Cultivator'};
+  const known = [{key:'scanner:previous',offer:prior,observedAt:'2026-12-14T16:00:00+00:00'}];
+  const different = {...generic,id:'other',source_id:'variant-2'};
+  const {accepted} = assessScannerRows([generic,different],known);
+  assert.deepEqual(accepted.map(o=>[o.brand,o.source_brand_label,o.product_variant,o.category]),[
+    ['Named Cultivator','Buds','Deli Style','Flower'],
+    ['Brand not confirmed','Buds','Deli Style','Flower'],
+  ]);
+  assert.equal(accepted[0].sku_evidence.brand,'scanner:previous');
+  assert.equal(assessScannerRows([generic],[{...known[0],offer:{...prior,brand:'Buds'}}]).accepted[0].brand,'Brand not confirmed');
+});

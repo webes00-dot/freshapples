@@ -293,3 +293,22 @@ test('a withheld product page cannot reappear under an alternate scanner brand',
   assert.deepEqual(mergeCatalog(listed,edited).catalog.map(row=>row.id),['b']);
   assert.deepEqual(mergeCatalog(listed,{...edited,brands:base.brands}).catalog.map(row=>row.id),['a','b']);
 });
+
+test('Buds is deli flower, not a brand; recover only explicit brand evidence and keep unknowns visible', () => {
+  const generic = { ...snapshot.catalog[0], brand:'Buds', brand_family:'Buds', product_name:'Cultivar A' };
+  const actual = { ...generic, id:'named', url:url+'/named', product_name:'Buds | Named Cultivator | Cultivar A | 3.5g' };
+  const reviewed = { ...generic, id:'reviewed', url:url+'/reviewed', menu_brand:'Named Cultivator', reviewed_identity:true };
+  const merelySameStrain = { ...generic, id:'other', url:url+'/other', brand:'Named Cultivator' };
+  const missing = [];
+  const result = mergeCatalog({...snapshot, catalog:[generic,actual,reviewed,merelySameStrain],
+    brands:[...snapshot.brands,{name:'Buds'}]}, {...base, offers:[],
+    brands:[...base.brands,{canonical_name:'Buds'}], masterCards:{missing: row=>missing.push(row)}});
+  assert.deepEqual(result.catalog.map(row=>[row.id,row.brand,row.product_variant||'']), [
+    ['a','Brand not confirmed','Deli Style'],['named','Named Cultivator','Deli Style'],
+    ['reviewed','Named Cultivator','Deli Style'],['other','Named Cultivator','Deli Style'],
+  ]);
+  assert.ok(!result.brands.some(row=>row.name==='Buds'||row.name==='Brand not confirmed'));
+  assert.deepEqual(missing.map(row=>[row.offer.id,row.brandName]),[['a','']]);
+  const currentOnly = mergeCatalog({...snapshot,catalog:[generic]}, {...base,offers:[],liveOnly:true,masterCards:{}});
+  assert.deepEqual(currentOnly.catalog,[]);
+});
