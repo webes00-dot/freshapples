@@ -13,3 +13,7 @@ Use the retailer license as the scan key. Count captured offers in the observati
 Keep retailer-directory cards separate from product identities. A reachable storefront with zero verified offers does not establish that a store has no inventory.
 
 MN Grass Hero in Rice uses the same public Marijuana Software catalog feed as Mary Jane's. Read the menu configuration from the Rice storefront's own script, keep published items above the store's removal threshold, and use the displayed pre-tax price. Read packaged weights from explicit title or package-description fields. Use the declared pack count for pre-rolls and retain the original title. Keep unconfirmed brands blank.
+
+For configured stores in `collector/menu_mirrors.py`, match the exact storefront address in the public GopherBud menu. Require an observation timestamp within 30 hours, use the before-tax shelf-price column, and require explicit brand and size evidence. Keep the original observation URL and timestamp on the offer. Link to the retailer menu when reachable and to the attributed price source otherwise. These are advertised snapshot prices, with current stock unverified. The adapter never substitutes a different branch's menu.
+
+Farmer's Cannabis in Aitkin uses its location-specific Tymber menu. Retry one timeout with a longer request deadline before classifying the scan as failed.
