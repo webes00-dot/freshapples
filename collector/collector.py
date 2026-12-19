@@ -17,9 +17,11 @@ from pathlib import Path
 from tymber_adapter import extract_cards
 from tymber_storefront import category_pages as tymber_category_pages, extract_cards as extract_tymber_category
 import carrot_store
+import mary_janes_menu
 import cheeky
 from wm_store import scan as scan_wm_store
 from brand_aliases import canonical_brand
+from priority_menu_identity import enrich as enrich_priority_menu_identity
 from flowhub_adapter import extract_cards as extract_flowhub_cards
 from retail_menu_adapter import BLAINE, BLAINE_CATEGORIES, blaine_cards, extract_cards as extract_retail_menu_cards
 from sweede_adapter import PLATFORM_STATE as SWEEDE_PLATFORM_STATE, extract_cards as extract_sweede_cards
@@ -162,6 +164,7 @@ def apply_corrections(products):
             key = ((row.get("Retailer") or "").strip().casefold(), (row.get("Source ID") or "").strip())
             if key[1]:
                 corrections[key] = row
+    products = [enrich_priority_menu_identity(product) for product in products]
     for product in products:
         product["brand"] = canonical_brand(product.get("brand"))
         match = corrections.get((product["retailer"].casefold(), product["source_id"]))
@@ -285,6 +288,9 @@ def scan_target(target, extra_categories, checked_at, delay):
             statuses.append(dict(status, url=link, count=len(rows), extraction="legacy_html_card",
                                  connection="reachable" if valid else "failed", http_status=page.get("status")))
         return statuses, extracted
+    if target["license"] == mary_janes_menu.LICENSE and url.split("#", 1)[0].rstrip("/") == mary_janes_menu.SITE.rstrip("/"):
+        reports, items = mary_janes_menu.scan(status, fetch)
+        return reports, list(menu_offers(items, target, checked_at))
     if url.rstrip("/") == cheeky.URL and target["license"] == "MICRO-L25-000908-01-AUR":
         reports, items = cheeky.scan(status, fetch)
         return reports, list(menu_offers(items, target, checked_at))
