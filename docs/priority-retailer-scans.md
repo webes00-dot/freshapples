@@ -11,3 +11,5 @@ Use the retailer license as the scan key. Count captured offers in the observati
 | Green Genie, Moorhead | Jane store 7409 blocks the scanner's direct search. Read the public GopherBud mirror for 1321 Center Ave and retain the original observation timestamp. Use its shelf-price column and the Jane product links for store 7409. | The mirror is a secondary source. Reject pages older than 30 hours and keep the original observation URL. Jane's Roots Menu API is the option for an authenticated first-party feed. |
 
 Keep retailer-directory cards separate from product identities. A reachable storefront with zero verified offers does not establish that a store has no inventory.
+
+MN Grass Hero in Rice uses the same public Marijuana Software catalog feed as Mary Jane's. Read the menu configuration from the Rice storefront's own script, keep published items above the store's removal threshold, and use the displayed pre-tax price. Read packaged weights from explicit title or package-description fields. Use the declared pack count for pre-rolls and retain the original title. Keep unconfirmed brands blank.

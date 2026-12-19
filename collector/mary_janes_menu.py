@@ -1,4 +1,4 @@
-"""Read the public product feed used by Mary Jane's Battle Lake storefront."""
+"""Read the public Marijuana Software product feed and Mary Jane's menu."""
 import json
 import math
 import re
@@ -75,6 +75,23 @@ def extract(rows):
     return items
 
 
+def read_products(site, guid, key):
+    request = urllib.request.Request(
+        PRODUCTS + "?" + urllib.parse.urlencode({"webguid": guid}),
+        headers={"Ocp-Apim-Subscription-Key": key, "Origin": site.rstrip("/"),
+                 "Content-Type": "application/json"},
+    )
+    with urllib.request.build_opener(NoRedirect).open(request, timeout=16) as response:
+        content = response.read(5_000_001)
+    if len(content) > 5_000_000:
+        raise ValueError("oversized menu")
+    payload = json.loads(content)
+    rows = payload.get("products") if isinstance(payload, dict) else payload
+    if not isinstance(rows, list):
+        raise ValueError("unexpected menu format")
+    return rows
+
+
 def scan(status, fetch):
     report = dict(status, extraction="mary_janes_public_menu", connection="failed")
     try:
@@ -89,18 +106,7 @@ def scan(status, fetch):
             if len(values) != 1:
                 raise ValueError("public storefront configuration unavailable")
             return values.pop()
-        url = PRODUCTS + "?" + urllib.parse.urlencode({"webguid":setting("webGuid")})
-        request = urllib.request.Request(url, headers={"Ocp-Apim-Subscription-Key":setting("subscriptionKey"),
-                                                        "Origin":SITE.rstrip("/"), "Content-Type":"application/json"})
-        with urllib.request.build_opener(NoRedirect).open(request, timeout=16) as response:
-            content = response.read(5_000_001)
-        if len(content) > 5_000_000:
-            raise ValueError("oversized menu")
-        payload = json.loads(content)
-        rows = payload.get("products") if isinstance(payload, dict) else payload
-        if not isinstance(rows, list):
-            raise ValueError("unexpected menu format")
-        items = extract(rows)
+        items = extract(read_products(SITE, setting("webGuid"), setting("subscriptionKey")))
         report.update(connection="reachable", http_status=200, count=len(items))
         return [report], items
     except (OSError, ValueError, TypeError) as error:

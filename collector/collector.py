@@ -18,6 +18,7 @@ from tymber_adapter import extract_cards
 from tymber_storefront import category_pages as tymber_category_pages, extract_cards as extract_tymber_category
 import carrot_store
 import green_duck_menu
+import grass_hero_menu
 import green_genie_menu
 import mary_janes_menu
 import cheeky
@@ -76,7 +77,7 @@ def valid_public_url(url):
     except ValueError:
         return True
 
-def fetch(url, timeout=12):
+def fetch(url, timeout=12, accepted_types=("text/html","json")):
     if not valid_public_url(url):
         return {"ok": False, "error": "invalid_url"}
     try:
@@ -88,7 +89,7 @@ def fetch(url, timeout=12):
             if not valid_public_url(final_url):
                 return {"ok": False, "error": "invalid_redirect"}
             content_type = response.headers.get("Content-Type", "")
-            if "text/html" not in content_type and "json" not in content_type and not (url == green_duck_menu.SITEMAP and "xml" in content_type):
+            if not any(kind in content_type for kind in accepted_types) and not (url == green_duck_menu.SITEMAP and "xml" in content_type):
                 return {"ok": False, "error": "unsupported_content_type", "status": response.status}
             limit = 6_000_000 if final_url.startswith("https://visitgreengoods.com/shop-minnesota/store/") else 2_000_000
             payload = response.read(limit + 1)
@@ -290,6 +291,9 @@ def scan_target(target, extra_categories, checked_at, delay):
             statuses.append(dict(status, url=link, count=len(rows), extraction="legacy_html_card",
                                  connection="reachable" if valid else "failed", http_status=page.get("status")))
         return statuses, extracted
+    if target["license"] == grass_hero_menu.LICENSE and url.split("#",1)[0].rstrip("/") == grass_hero_menu.SITE.rstrip("/"):
+        reports, items = grass_hero_menu.scan(status, fetch)
+        return reports, list(menu_offers(items, target, checked_at))
     if target["license"] == green_genie_menu.LICENSE and url.rstrip("/") == green_genie_menu.SITE:
         reports, items = green_genie_menu.scan(status, fetch)
         return reports, list(menu_offers(items, target, checked_at))
