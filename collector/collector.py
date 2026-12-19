@@ -21,6 +21,7 @@ import green_duck_menu
 import grass_hero_menu
 import green_genie_menu
 import menu_mirrors
+import wildflower_north_loop
 import mary_janes_menu
 import cheeky
 from wm_store import scan as scan_wm_store
@@ -292,6 +293,9 @@ def scan_target(target, extra_categories, checked_at, delay):
             statuses.append(dict(status, url=link, count=len(rows), extraction="legacy_html_card",
                                  connection="reachable" if valid else "failed", http_status=page.get("status")))
         return statuses, extracted
+    if target["license"] == wildflower_north_loop.LICENSE:
+        reports, items = wildflower_north_loop.scan(status, fetch)
+        return reports, list(menu_offers(items, target, checked_at))
     if target["license"] in menu_mirrors.STORES:
         reports, items = menu_mirrors.scan(status, fetch)
         return reports, list(menu_offers(items, target, checked_at))

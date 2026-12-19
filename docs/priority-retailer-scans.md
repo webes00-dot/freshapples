@@ -17,3 +17,5 @@ MN Grass Hero in Rice uses the same public Marijuana Software catalog feed as Ma
 For configured stores in `collector/menu_mirrors.py`, match the exact storefront address in the public GopherBud menu. Require an observation timestamp within 30 hours, use the before-tax shelf-price column, and require explicit brand and size evidence. Keep the original observation URL and timestamp on the offer. Link to the retailer menu when reachable and to the attributed price source otherwise. These are advertised snapshot prices, with current stock unverified. The adapter never substitutes a different branch's menu.
 
 Farmer's Cannabis in Aitkin uses its location-specific Tymber menu. Retry one timeout with a longer request deadline before classifying the scan as failed.
+
+Wildflower North Loop uses Twin City Cannabis's dated North Loop menu table, scoped to 212 N 2nd St, Suite 103. Read only explicitly priced package weights with identified brands. Reject old snapshots and ambiguous multipacks. Northeast follows its own separate menu mirror.
