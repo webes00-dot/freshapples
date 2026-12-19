@@ -3,6 +3,7 @@ import re
 
 UNANIMOUS = "MICRO-L24-000422-01-AUR"
 SPARK = "DIS-L25-000004-01-AUR"
+HWS = "MICRO-L24-000018-02-AUR"
 
 # The missing backend manufacturer field can be recovered only from a named
 # brand in the title. Generic Flower and Distillate rows stay unresolved.
@@ -14,6 +15,13 @@ UNANIMOUS_PATTERNS = (
     (r"An Oma Disposable Vape Pen\s*-\s*(.+)", "Laketown Farms"),
     (r"Dizgo .+?\s*-\s*(.+)", "Dizgo Collective"),
 )
+HWS_PATTERNS = (
+    (r"(.+?) by H\.O\.B\.O\.T\.E\.\s+3\.5g", "H.O.B.O.T.E."),
+    (r"(.+?) by Aquapotic\s+(?:3\.5|7)g", "Aquapotic"),
+    (r"(.+?) (?:\.[0-9]+|[0-9]+(?:\.[0-9]+)?)g Pre[- ]Roll Aquapotic", "Aquapotic"),
+    (r"(.+?) FLOR\s+3\.5g", "FLÖR"),
+)
+
 SPARK_BRANDS = {
     "Campfire Cannabis": "Campfire Cannabis", "Northern Cultivators": "Northern Cultivators",
     "Minny Grown": "Minny Grown", "North Park": "Northpark Cannabis",
@@ -34,6 +42,13 @@ def identity(license_id, title):
                 if brand is None:
                     brand = {"purple prince": "Purple Prince", "unbound": "Unbound"}[match[1].casefold()]
                 name = re.sub(r",\s*\d+(?:\.\d+)?\s*grams?$", "", match.groups()[-1], flags=re.I)
+                break
+        else:
+            return None
+    elif license_id == HWS:
+        for pattern, brand in HWS_PATTERNS:
+            if match := re.fullmatch(pattern, title, re.I):
+                name = match[1]
                 break
         else:
             return None
