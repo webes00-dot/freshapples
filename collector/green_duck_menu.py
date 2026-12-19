@@ -28,6 +28,21 @@ def product_urls(xml):
                    if node.tag.rsplit("}",1)[-1] == "loc" and node.text and store_product(node.text.strip())})
 
 
+def title_identity(name):
+    # Mosaic displays either a named first field or an explicit -IX strain field.
+    first, *fields = [part.strip() for part in re.split(r"\s+\|\s+|\s+i\s+", name, flags=re.I)]
+    if len(fields) >= 2 and re.search(r"-\s*ix\b", first, re.I):
+        return fields[1]
+    if not fields:
+        return ""
+    first = re.sub(r"\s+(?:(?:infused\s+|alpha\s+)?pre[- ]roll|packaged flower|live resin cart)$",
+                   "", first, flags=re.I)
+    key = first.casefold()
+    if key in {"mendo breathe", "og kush"}:
+        return {"mendo breathe": "Mendo Breath", "og kush": "OG Kush"}[key]
+    return first if re.fullmatch(r"[\w][\w '&.-]{1,68}", first) else ""
+
+
 def extract(html, url, products):
     if not store_product(url):
         return []
@@ -43,6 +58,8 @@ def extract(html, url, products):
         brand = product.get("brand")
         brand = brand.get("name") if isinstance(brand,dict) else brand
         brand = str(brand or "").strip()
+        if not brand and re.search(r"\|\s*Flr\s*\|",name,re.I):
+            brand = "FLÖR"
         weights = {g for m in re.finditer(MASS,name,re.I) if (g:=label_grams(m[0])) is not None}
         if len(weights)!=1:
             continue
@@ -63,12 +80,7 @@ def extract(html, url, products):
             sku=str(offer.get("sku") or product.get("sku") or "")
             if not sku or not plausible_price(category,grams,amount):
                 continue
-            fields=[p.strip() for p in name.split("|")]
-            strain=""
-            if len(fields)>=3 and re.search(r"-\s*ix\b",fields[0],re.I):
-                strain=fields[2]
-            elif len(fields)>=3 and re.search(r"\bpackaged flower$",fields[0],re.I):
-                strain=re.sub(r"\s+packaged flower$","",fields[0],flags=re.I)
+            strain=title_identity(name)
             output.append(dict(url=url, source_id="mosaic:"+STORE+":"+sku, product_name=name,
                                brand=brand, observed_brand=brand, strain=strain, category=category,
                                package_g=grams, price=amount, source_method="mosaic_sitemap_jsonld",
