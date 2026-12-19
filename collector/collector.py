@@ -18,6 +18,7 @@ from tymber_adapter import extract_cards
 from tymber_storefront import category_pages as tymber_category_pages, extract_cards as extract_tymber_category
 import carrot_store
 import green_duck_menu
+import green_genie_menu
 import mary_janes_menu
 import cheeky
 from wm_store import scan as scan_wm_store
@@ -289,6 +290,9 @@ def scan_target(target, extra_categories, checked_at, delay):
             statuses.append(dict(status, url=link, count=len(rows), extraction="legacy_html_card",
                                  connection="reachable" if valid else "failed", http_status=page.get("status")))
         return statuses, extracted
+    if target["license"] == green_genie_menu.LICENSE and url.rstrip("/") == green_genie_menu.SITE:
+        reports, items = green_genie_menu.scan(status, fetch)
+        return reports, list(menu_offers(items, target, checked_at))
     if target["license"] == green_duck_menu.LICENSE and url.rstrip("/") == green_duck_menu.ORIGIN:
         reports, items = green_duck_menu.scan(status, fetch, jsonld_products)
         return reports, list(menu_offers(items, target, checked_at))
