@@ -45,7 +45,7 @@ function renderDirectory() {
 }
 
 search.addEventListener('input', renderDirectory);
-const siteData = fetch('data/site-data.json', {cache: 'no-store'}).then(async response => {
+const siteData = fetch('data/site-data.json').then(async response => {
  if (!response.ok) throw Error('Unified site data unavailable');
  const data = await response.json();
  if (data.schema_version !== 1 || !Array.isArray(data.catalog) || !Array.isArray(data.brands)) throw Error('Invalid unified site data');

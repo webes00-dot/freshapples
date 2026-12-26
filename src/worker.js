@@ -11,53 +11,126 @@ import { onRequestPost as flagReview } from '../functions/api/reviews/flag.js';
 import { onRequestGet as moderationGet, onRequestPost as moderationPost } from '../functions/api/reviews/moderate.js';
 
 
-// Cache assembled catalog JSON at the edge so repeated page loads do not
-// re-read D1 and recompute all retailer, brand, and strain joins.
-// Include a revision so a newly retired link cannot survive in edge caches.
-async function cachedLiveCatalog(request, env, ctx) {
-  const url = new URL(request.url);
-  let revision, publicationRevision, checkedAt;
+// Keep the revision check short-lived so scan publications and admin edits
+// still select a new catalog, while consecutive requests skip D1 entirely.
+const catalogPaths = ['/data/site-data.json', '/data/catalog.json', '/data/brands.json', '/data/retailer_locations.json', '/data/published-strains.json', '/data/business_tags.json', '/data/market-price-catalog.json'];
+const catalogStateTtl = 15;
+const cacheVersion = 'edge-catalog-v30';
+const primaryCatalog = (env) => ({
+  ...env,
+  CATALOG_DB: env.CATALOG_DB.withSession?.('first-primary') ?? env.CATALOG_DB,
+});
+
+function edgeKey(url, path, params = {}) {
+  const key = new URL(path, url.origin);
+  key.search = new URLSearchParams({cache: cacheVersion, ...params});
+  return new Request(key);
+}
+
+async function readEdge(key) {
   try {
-    const [links, publication, scan] = await env.CATALOG_DB.batch([
-      env.CATALOG_DB.prepare('SELECT coalesce(max(rowid), 0) AS revision FROM scanner_retired_links'),
-      env.CATALOG_DB.prepare(publicationState),
-      env.CATALOG_DB.prepare(latestScanQuery),
-    ]);
-    revision = links.results[0].revision;
-    publicationRevision = publication.results[0].revision;
-    checkedAt = scan.results[0]?.checked_at ?? null;
-  } catch (error) {
-    console.error('Link retirement state unavailable', error);
-    return new Response('Catalog temporarily unavailable', {status: 503});
-  }
-  const cacheKey = new Request(url.origin + url.pathname + '?edge-catalog-v29&scan=' + encodeURIComponent(checkedAt ?? '') + '&links=' + revision
-    + '&publication=' + publicationRevision + '&master=' + (env.MASTER_CARDS === 'enabled'));
-  const cache = caches.default;
-  try {
-    const cached = await cache.match(cacheKey);
-    if (cached) {
-      const headers = new Headers(cached.headers);
-      headers.set('Cache-Control', 'no-store');
-      headers.set('X-MNtrees-Catalog-Cache', 'HIT');
-      return new Response(cached.body, {status: cached.status, headers});
-    }
+    return await caches.default.match(key);
   } catch (error) {
     console.warn('Catalog edge cache read failed', error);
   }
+}
 
-  const response = await liveCatalog(request, env, {revision: publicationRevision, checkedAt});
-  // Cache only assemblies that include the current retirement records.
-  if (response.ok && response.headers.get('X-MNtrees-Catalog-Source') === 'd1') {
-    const headers = new Headers(response.headers);
-    const maxAge = url.pathname === '/data/market-price-catalog.json' ? 3600 : 300;
-    headers.set('Cache-Control', 'public, max-age=' + maxAge);
-    const cacheable = new Response(response.clone().body, {
-      status: response.status, headers
-    });
-    ctx.waitUntil(cache.put(cacheKey, cacheable).catch(error => {
-      console.warn('Catalog edge cache write failed', error);
-    }));
+function writeEdge(ctx, key, response, ttl) {
+  const headers = new Headers(response.headers);
+  headers.set('Cache-Control', 'public, max-age=' + ttl);
+  const entry = new Response(response.clone().body, {headers});
+  ctx.waitUntil(caches.default.put(key, entry).catch(error => {
+    console.warn('Catalog edge cache write failed', error);
+  }));
+}
+
+async function readCatalogState(url, env, ctx) {
+  const key = edgeKey(url, '/data/site-data.json', {part: 'state'});
+  const cached = await readEdge(key);
+  if (cached) return {state: await cached.json(), hit: true};
+
+  const {CATALOG_DB: db} = primaryCatalog(env);
+  const [links, publication, scan] = await db.batch([
+    db.prepare('SELECT coalesce(max(rowid), 0) AS revision FROM scanner_retired_links'),
+    db.prepare(publicationState),
+    db.prepare(latestScanQuery),
+  ]);
+  const state = {
+    links: links.results[0].revision,
+    publication: publication.results[0].revision,
+    scan: scan.results[0]?.checked_at ?? '',
+  };
+  writeEdge(ctx, key, Response.json(state), catalogStateTtl);
+  return {state, hit: false};
+}
+
+async function responseValidator(response) {
+  const digest = await crypto.subtle.digest('SHA-256', await response.arrayBuffer());
+  return 'W/"' + Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('') + '"';
+}
+
+function publicCatalogResponse(request, response, cacheHit, stateHit) {
+  const headers = new Headers(response.headers);
+  headers.set('Cache-Control', 'private, no-cache');
+  headers.set('X-MNtrees-Catalog-Cache', cacheHit ? 'HIT' : 'MISS');
+  headers.set('X-MNtrees-Catalog-State', stateHit ? 'HIT' : 'MISS');
+  const etag = headers.get('ETag');
+  const validators = request.headers.get('If-None-Match')?.split(',') ?? [];
+  if (etag && validators.some(value => {
+    const tag = value.trim();
+    return tag === '*' || tag.replace(/^W\//, '') === etag.replace(/^W\//, '');
+  })) {
+    headers.delete('Content-Length');
+    return new Response(null, {status: 304, headers});
   }
+  return new Response(request.method === 'HEAD' ? null : response.body, {headers});
+}
+
+async function cachedLiveCatalog(request, env, ctx) {
+  const url = new URL(request.url);
+  let metadata;
+  try {
+    metadata = await readCatalogState(url, env, ctx);
+  } catch (error) {
+    console.error('Catalog revision unavailable', error);
+    return new Response('Catalog temporarily unavailable', {status: 503});
+  }
+  const {state, hit} = metadata;
+  const key = edgeKey(url, url.pathname, {...state, master: env.MASTER_CARDS === 'enabled'});
+  const cached = await readEdge(key);
+  if (cached) return publicCatalogResponse(request, cached, true, hit);
+
+  const response = await liveCatalog(request, primaryCatalog(env), {
+    revision: state.publication,
+    checkedAt: state.scan || null,
+  });
+  if (!response.ok || response.headers.get('X-MNtrees-Catalog-Source') !== 'd1') return response;
+
+  // Hash the actual response so a regenerated representation revalidates
+  // correctly even if a data change shares the same revision.
+  const headers = new Headers(response.headers);
+  headers.set('ETag', await responseValidator(response.clone()));
+  const result = new Response(response.body, {headers});
+  writeEdge(ctx, key, result, url.pathname === '/data/market-price-catalog.json' ? 3600 : 300);
+  return publicCatalogResponse(request, result, false, hit);
+}
+
+async function cachedScanStatus(request, env, ctx) {
+  const url = new URL(request.url);
+  const key = edgeKey(url, url.pathname);
+  const cached = await readEdge(key);
+  if (cached) {
+    return new Response(cached.body, {headers: {'Cache-Control': 'no-store'}});
+  }
+
+  const {CATALOG_DB: db} = primaryCatalog(env);
+  const status = await publishedScanStatus(db);
+  if (!status) return null;
+  const report = await status.clone().json();
+  const response = report.scope === 'public_catalog' ||
+    !(await db.prepare(publicationState).first()).has_hidden
+    ? status : Response.json({completed_at: report.completed_at}, {headers: {'Cache-Control': 'no-store'}});
+  writeEdge(ctx, key, response, catalogStateTtl);
   return response;
 }
 
@@ -75,25 +148,19 @@ async function scanPreview(request) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (env.CATALOG_DB?.withSession && (url.pathname.startsWith('/data/') ||
+    if ((url.pathname.startsWith('/data/') && !catalogPaths.includes(url.pathname)) ||
       url.pathname === '/api/catalog-test' || url.pathname === '/api/reviews' ||
-      url.pathname === '/scan-status.json' ||
       (url.pathname === '/api/internal/scanner-offers' &&
-        ['public-ids', 'master-cards', 'master-cards-preview'].includes(request.headers.get('X-MNtrees-Scan-Status'))))) {
-      env = {...env, CATALOG_DB: env.CATALOG_DB.withSession('first-primary')};
+        ['public-ids', 'master-cards', 'master-cards-preview'].includes(request.headers.get('X-MNtrees-Scan-Status')))) {
+      if (env.CATALOG_DB) env = primaryCatalog(env);
     }
     if (url.pathname === '/scan-status.json' && request.method === 'GET' && env.CATALOG_DB) {
-      const status = await publishedScanStatus(env.CATALOG_DB);
-      if (status) {
-        try {
-          const report = await status.clone().json();
-          if (report.scope === 'public_catalog' ||
-            !(await env.CATALOG_DB.prepare(publicationState).first()).has_hidden) return status;
-          const {completed_at} = await status.json();
-          return Response.json({completed_at}, {headers: {'Cache-Control': 'no-store'}});
-        } catch {
-          return new Response('Scan status temporarily unavailable', {status: 503});
-        }
+      try {
+        const status = await cachedScanStatus(request, env, ctx);
+        if (status) return status;
+      } catch (error) {
+        console.error('Scan status unavailable', error);
+        return new Response('Scan status temporarily unavailable', {status: 503});
       }
     }
     if (url.pathname === '/api/internal/scanner-offers') {
@@ -180,11 +247,9 @@ export default {
           ({id, retailer, strain, brand, category, grams: package_g, price, url}));
       return Response.json({products}, {headers: {'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*'}});
     }
-    const catalogPaths = ['/data/site-data.json', '/data/catalog.json', '/data/brands.json', '/data/retailer_locations.json', '/data/published-strains.json', '/data/business_tags.json', '/data/market-price-catalog.json'];
     if (['GET', 'HEAD'].includes(request.method) && catalogPaths.includes(url.pathname)) {
       if (!env.CATALOG_DB) return new Response('Catalog temporarily unavailable', {status: 503});
-      const response = await cachedLiveCatalog(new Request(request.url), env, ctx);
-      return request.method === 'HEAD' ? new Response(null, {status: response.status, headers: response.headers}) : response;
+      return cachedLiveCatalog(request, env, ctx);
     }
     const publicationAssets = ['/data/review_candidates.json', '/data/market-price-history.json', '/data/market-price-monthly.json'];
     if (['GET', 'HEAD'].includes(request.method) && publicationAssets.includes(url.pathname)) {

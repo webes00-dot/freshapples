@@ -218,7 +218,7 @@ function render() {
 }
 
 search.oninput = render;
-fetch('data/site-data.json', {cache: 'no-store'}).then(async response => {
+fetch('data/site-data.json').then(async response => {
   if (!response.ok) throw Error('Unified site data unavailable');
   const data = await response.json();
   if (data.schema_version !== 1 || !Array.isArray(data.catalog) || !Array.isArray(data.retailers)) {

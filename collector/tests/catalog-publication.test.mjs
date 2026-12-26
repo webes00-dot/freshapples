@@ -215,14 +215,28 @@ test('migration defaults old records to publish, preserves scanner upserts, and 
   ]);
 });
 
-test('catalog edge cache keys change when publication settings or the completed scan change', async () => {
+test('warm catalog reads skip D1 and refresh promptly after a publication or retirement', async t => {
   let revision = 0;
   let checkedAt = fresh.observed_at;
+  let linkRevision = 0;
+  let reads = 0;
+  let time = 0;
   const next = '2026-12-05T21:00:00+00:00';
   const cache = new Map();
+  const oldCaches = globalThis.caches;
+  t.after(() => {
+    if (oldCaches) globalThis.caches = oldCaches;
+    else delete globalThis.caches;
+  });
   globalThis.caches = {default: {
-    match: async key => cache.get(key.url)?.clone(),
-    put: async (key, response) => cache.set(key.url, response.clone()),
+    match: async key => {
+      const entry = cache.get(key.url);
+      if (entry && entry.expires > time) return entry.response.clone();
+    },
+    put: async (key, response) => {
+      const ttl = Number(response.headers.get('Cache-Control').match(/max-age=(\d+)/)[1]);
+      cache.set(key.url, {response: response.clone(), expires: time + ttl});
+    },
   }};
   const db = new DatabaseSync(':memory:');
   db.exec(`
@@ -248,7 +262,10 @@ test('catalog edge cache keys change when publication settings or the completed 
       product_name: 'Cultivar B'})}, 4500);
   const prepare = (sql, params = []) => ({sql, params, bind: (...params) => prepare(sql, params)});
   const env = {CATALOG_DB: {prepare, batch: async queries => queries.map(({sql, params}) => {
-    if (sql.includes('max(rowid)')) return {results: [{revision: 0}]};
+    reads++;
+    if (sql.includes('max(rowid)')) return {results: [{revision: linkRevision}]};
+    if (sql === 'SELECT url_key FROM scanner_retired_links') return {results: linkRevision
+      ? [{url_key: fresh.source_url}] : []};
     if (sql.includes('has_hidden')) return {results: [{revision}]};
     if (sql.includes('FROM scanner_public_status')) return {results: [{checked_at: checkedAt}]};
     if (sql.startsWith('SELECT canonical_name') && sql.includes('FROM brands')) {
@@ -260,25 +277,47 @@ test('catalog edge cache keys change when publication settings or the completed 
     if (sql.includes('FROM price_observations p')) return {results: db.prepare(sql).all(...params)};
     return {results: []};
   })}, ASSETS: {fetch: async () => Response.json(snapshot)}};
-  const read = async () => {
+  const requestCatalog = async (init = {}) => {
     const pending = [];
-    const response = await worker.fetch(new Request(url + '/data/catalog.json'), env,
-      {waitUntil: p => pending.push(p)});
+    const response = await worker.fetch(new Request(url + '/data/catalog.json', init), env,
+      {waitUntil: promise => pending.push(promise)});
     await Promise.all(pending);
-    return {rows: (await response.json()).map(row => [row.id, row.price]),
-      cache: response.headers.get('X-MNtrees-Catalog-Cache')};
+    return response;
   };
-  assert.deepEqual((await read()).rows, [['scan-a', 35], ['scan-b', 45]]);
-  assert.equal((await read()).cache, 'HIT');
+  const read = async () => {
+    const response = await requestCatalog();
+    return (await response.json()).map(row => [row.id, row.price]);
+  };
+  const initial = await requestCatalog();
+  assert.deepEqual((await initial.json()).map(row => [row.id, row.price]), [['scan-a', 35], ['scan-b', 45]]);
+  const etag = initial.headers.get('ETag');
+  assert.ok(etag);
+  const initialReads = reads;
+  const warm = await requestCatalog({headers: {'If-None-Match': etag}});
+  assert.equal(warm.status, 304);
+  assert.equal(await warm.text(), '');
+  assert.equal(warm.headers.get('X-MNtrees-Catalog-Cache'), 'HIT');
+  assert.equal(warm.headers.get('X-MNtrees-Catalog-State'), 'HIT');
+  const head = await requestCatalog({method: 'HEAD'});
+  assert.equal(head.headers.get('ETag'), etag);
+  assert.equal(await head.text(), '');
+  assert.equal(reads, initialReads);
   const preview = await liveCatalog(new Request(url + '/data/catalog.json'), env, {checkedAt: next});
   assert.deepEqual((await preview.json()).map(row => [row.id, row.price]), [['scan-a', 40]]);
   revision = 1;
-  assert.deepEqual((await read()).rows, [['scan-b', 45]]);
-  assert.equal((await read()).cache, 'HIT');
+  time += 15;
+  const changed = await requestCatalog({headers: {'If-None-Match': etag}});
+  assert.notEqual(changed.headers.get('ETag'), etag);
+  assert.deepEqual((await changed.json()).map(row => row.id), ['scan-b']);
   revision = 2;
-  assert.deepEqual((await read()).rows, [['scan-a', 35], ['scan-b', 45]]);
+  time += 15;
+  assert.deepEqual(await read(), [['scan-a', 35], ['scan-b', 45]]);
   checkedAt = next;
-  assert.deepEqual((await read()).rows, [['scan-a', 40]]);
+  time += 15;
+  assert.deepEqual(await read(), [['scan-a', 40]]);
+  linkRevision = 1;
+  time += 15;
+  assert.deepEqual(await read(), []);
   assert.equal(db.prepare('SELECT count(*) n FROM price_observations').get().n, 3);
 });
 
