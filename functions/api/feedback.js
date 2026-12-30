@@ -9,7 +9,7 @@ export async function onRequestPost({request,env}) {
   if(!TYPES.has(type)||details.length<12||details.length>4000||name.length>180||url.length>500||contact.length>180)return json({error:'Please check the required fields and lengths.'},400);
   if(url&&!/^https?:\/\//i.test(url))return json({error:'Please enter a valid website URL.'},400);
   const classification=String(data.classification||'').trim(),classificationStatus=String(data.classification_status||'').trim();
-  if(!['','SEA','MN Local','Tribal','Corporate'].includes(classification)||!['','Yes','No','Unknown'].includes(classificationStatus))return json({error:'Invalid classification selection.'},400);
+  if(!['','SEA','MN Local','Tribal','Corporate','White Label'].includes(classification)||!['','Yes','No','Unknown'].includes(classificationStatus))return json({error:'Invalid classification selection.'},400);
   const ip=request.headers.get('CF-Connecting-IP')||'unknown';
   if(env.FEEDBACK_KV){const key='feedback:'+ip;const n=Number(await env.FEEDBACK_KV.get(key)||0);if(n>=5)return json({error:'Submission limit reached. Please try again later.'},429);await env.FEEDBACK_KV.put(key,String(n+1),{expirationTtl:3600})}
   const id=crypto.randomUUID();

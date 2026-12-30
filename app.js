@@ -369,8 +369,8 @@ let brandDeepLinkPending=!!requestedBrand;
 let publishedBusinessTags={brands:[],retailers:[]}, publishedBrandDirectory=[];
 const classificationKey=name=>String(name||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
 function classificationBadges(labels) {
- const unique=[...new Set(labels.filter(label=>['SEA','Corporate','Tribal','Indoor','Outdoor'].includes(label)))];
- return unique.map(label=>'<span class="top-classification-badge top-classification-'+label.toLowerCase()+'" title="'+esc(label)+' classification">'+esc(label)+'</span>').join('');
+ const unique=[...new Set(labels.filter(label=>['SEA','Corporate','Tribal','Indoor','Outdoor','White Label'].includes(label)))];
+ return unique.map(label=>'<span class="top-classification-badge top-classification-'+label.toLowerCase().replace(/ /g,'-')+'" title="'+esc(label)+' classification">'+esc(label)+'</span>').join('');
 }
 function brandClassification(name) {
  const canonical=classificationKey(MNtreesCatalog.canonicalBrand(name));

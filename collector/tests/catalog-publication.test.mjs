@@ -43,6 +43,27 @@ const base = {
   offers:[fresh],
 };
 
+test('White Label is a verified brand tag independent of ownership', () => {
+  const data = mergeCatalog(snapshot, {
+    ...base,
+    brands: [
+      {...base.brands[0], white_label_status:'Yes', sea_status:'Yes'},
+      {canonical_name:'Visible Grower', white_label_status:'Unknown', corporate_tag:'Yes'},
+    ],
+  });
+  const tags = new Map(data.business_tags.brands.map(row => [row.name, row.verified_tags]));
+  assert.deepEqual(tags.get('Named Cultivator'), ['SEA','White Label']);
+  assert.deepEqual(tags.get('Visible Grower'), ['Corporate']);
+  assert.ok(data.catalog.every(offer => offer.category === 'Flower'));
+  assert.ok(data.business_tags.retailers.every(row => !row.verified_tags?.includes('White Label')));
+
+  const updated = mergeCatalog(data, {
+    ...base, brands:[{...base.brands[0], white_label_status:'No'}],
+  });
+  const brand = updated.business_tags.brands.find(row => row.name === 'Named Cultivator');
+  assert.deepEqual(brand.verified_tags, ['SEA']);
+});
+
 test('each entity excludes its archived and scanned offers and keeps unrelated offers', () => {
   for (const type of ['brands','retailers','strains']) {
     const edited = {...base,[type]:base[type].map((row,i)=>({...row,do_not_publish:i===0?1:0}))};
