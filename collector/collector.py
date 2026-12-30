@@ -21,6 +21,7 @@ import green_duck_menu
 import grass_hero_menu
 import green_genie_menu
 import menu_mirrors
+import location_menus
 import wildflower_north_loop
 import mary_janes_menu
 import cheeky
@@ -295,6 +296,9 @@ def scan_target(target, extra_categories, checked_at, delay):
         return statuses, extracted
     if target["license"] == wildflower_north_loop.LICENSE:
         reports, items = wildflower_north_loop.scan(status, fetch)
+        return reports, list(menu_offers(items, target, checked_at))
+    if target["license"] in location_menus.MENUS:
+        reports, items = location_menus.scan(status, fetch)
         return reports, list(menu_offers(items, target, checked_at))
     if target["license"] in menu_mirrors.STORES:
         reports, items = menu_mirrors.scan(status, fetch)
