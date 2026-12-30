@@ -1,8 +1,16 @@
 {
+  "0000058-002-R": {
+    "company": 525,
+    "location": 2,
+    "name": "Princeton",
+    "page": "https://www.sparkmn.com/",
+    "start": "https://www.sparkmn.com/store?locId=2",
+    "zip": "55371"
+  },
   "DIS-L25-000004-01-AUR": {
     "company": 525,
     "location": 1,
-    "name": "Milaca, MN",
+    "name": "Milaca",
     "page": "https://www.sparkmn.com/",
     "start": "https://www.sparkmn.com",
     "zip": "56353"
