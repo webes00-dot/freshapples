@@ -1,5 +1,6 @@
 const grid = document.getElementById('brandGrid');
 const search = document.getElementById('brandSearch');
+const sourcing = document.getElementById('brandSourcing');
 const status = document.getElementById('status');
 const sheet = 'https://docs.google.com/spreadsheets/d/1sTqBuJ2eFHwhLlYHIlXhh6HqgMhcBmVb7o70pvwRtV8/edit?gid=1972464305';
 const norm = s => String(s || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -17,11 +18,16 @@ function cultivationBadge(name) {
  return label ? '<span class="business-tag cultivation-tag" data-cultivation="' + esc(label) + '" title="Cultivation type">' + esc(label) + '</span>' : '';
 }
 
-function businessBadges(name, ownershipOnly = false) {
+function businessBadges(name) {
  const labels = tagData.get(brandKey(name)) || [];
- return labels.filter(label => !ownershipOnly || isOwnershipTag(label)).map(label =>
-  '<span class="business-tag' + (isOwnershipTag(label) ? ' ownership-tag ' + (label === 'Tribal' ? 'tribal-tag' : 'corporate-tag') : (label === 'SEA' ? ' sea-tag' : '')) + '" title="Business classification">' + esc(label) + '</span>'
- ).join('');
+ return labels.map(label => {
+  const whiteLabel = label === 'White Label';
+  const badgeClass = whiteLabel ? ' white-label-tag'
+   : isOwnershipTag(label) ? ' ownership-tag ' + (label === 'Tribal' ? 'tribal-tag' : 'corporate-tag')
+   : label === 'SEA' ? ' sea-tag' : '';
+  const title = whiteLabel ? 'Repackages flower grown by another cultivator' : 'Business classification';
+  return '<span class="business-tag' + badgeClass + '" title="' + title + '">' + esc(label) + '</span>';
+ }).join('');
 }
 
 function tagsFor(brand) {
@@ -31,7 +37,11 @@ function tagsFor(brand) {
 
 function renderDirectory() {
  const query = search.value.trim().toLowerCase();
- const items = brands.filter(brand => [brand.name, ...(brand.aliases || [])].some(name => norm(name).includes(query)));
+ const items = brands.filter(brand => {
+  const matchesSearch = [brand.name, ...(brand.aliases || [])].some(name => norm(name).includes(query));
+  const labels = tagData.get(brandKey(brand.name)) || [];
+  return matchesSearch && (!sourcing.value || labels.includes(sourcing.value));
+ });
  grid.innerHTML = items.map(brand =>
   '<article class="brand-card">' + (brand.logo_url && /^https:\/\//i.test(brand.logo_url) ? '<img class="brand-watermark" src="' + esc(brand.logo_url) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true">' : '') + '<div class="brand-card-content"><h2>' + esc(brand.name) + '</h2>' + tagsFor(brand) +
   '<p>' + esc(brand.summary || 'Company description pending verification.') + '</p>' + '<div class="links">' +
@@ -41,10 +51,13 @@ function renderDirectory() {
   ([brand.name, ...(brand.aliases || [])].some(name => catalogBrandKeys.has(brandKey(name)))
    ? '<a href="./?brand=' + encodeURIComponent(brand.name) + '">View products</a>' : '') + '</div></div></article>'
  ).join('');
- status.textContent = items.length + ' brands' + (query ? ' matching search' : '') + '.';
+ status.textContent = sourcing.value && !items.length
+  ? 'No verified White Label brands match these filters.'
+  : items.length + ' brands' + (query || sourcing.value ? ' matching filters' : '') + '.';
 }
 
 search.addEventListener('input', renderDirectory);
+sourcing.addEventListener('change', renderDirectory);
 const siteData = fetch('data/site-data.json').then(async response => {
  if (!response.ok) throw Error('Unified site data unavailable');
  const data = await response.json();

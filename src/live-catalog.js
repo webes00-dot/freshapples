@@ -312,6 +312,7 @@ export function mergeCatalog(snapshot, {retailers, brands, strains, offers, reti
       ['tribal', 'Tribal', row.tribal_status],
       ['sea', 'SEA', row.sea_status],
       ['corporate', 'Corporate', row.corporate_tag],
+      ['white_label', 'White Label', row.white_label_status],
     ]) {
       if (status !== 'Yes' && status !== 'No') continue;
       tag[field] = status;
@@ -632,7 +633,7 @@ export async function liveCatalog(request, env, {includeUnpublished = false, rev
 
   const queries = [
     "SELECT source_key, license_id, display_name, address, menu_url, website_url, aliases, ownership_group, id, do_not_publish FROM retailers",
-    "SELECT canonical_name, aliases, website_url, summary, about_url, cultivation_type, logo_url, research_status, ownership_group, tribal_status, sea_status, corporate_tag, do_not_publish FROM brands WHERE coalesce(research_status, '') <> 'scanner_hold' OR do_not_publish = 1",
+    "SELECT canonical_name, aliases, website_url, summary, about_url, cultivation_type, logo_url, research_status, ownership_group, tribal_status, sea_status, corporate_tag, white_label_status, do_not_publish FROM brands WHERE coalesce(research_status, '') <> 'scanner_hold' OR do_not_publish = 1",
     "SELECT canonical_name, aliases, classification, indica_sativa, parent1, parent2, breeder, terpenes, flowering_time, known_children, notes, reference_url, reference_name, review_status, do_not_publish FROM strains WHERE coalesce(review_status, '') <> 'scanner_hold' OR do_not_publish = 1",
     "SELECT url_key FROM scanner_retired_links",
     ...publicationQueries,
