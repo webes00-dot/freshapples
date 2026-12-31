@@ -89,6 +89,25 @@ function numeric(value) {
     && Number.isFinite(Number(value)) ? Number(value) : null;
 }
 
+// Altitude's structured Dutchie options say 7 g for these exact jars.
+// Its Weedmaps titles and Highnorth's matching Verist Fields SKUs both say 1 g.
+// https://weedmaps.com/dispensaries/altitude-dispensary/concentrates/solventless
+// https://highnorthcg.dispensary.shop/rec/menu
+const altitudeRosinVariants = new Map([
+  ['6b301eaa1d35410023de1c4c:7g', 'VALLEY FROST LIVE ROSIN - VERIST FIELDS'],
+  ['6b301eaa1d35410023de1c4b:7g', 'PRAIRIE TRAILS CURED ROSIN - VERIST FIELDS'],
+]);
+
+function correctAltitudeRosinWeight(offer, category, stored, label) {
+  const title = altitudeRosinVariants.get(offer.source_id);
+  return Boolean(title) && category === 'concentrate'
+    && (offer.store_id || offer.retailer_id) === 'MICRO-L25-001295-01-AUR'
+    && offer.source_method === 'dutchie_menu'
+    && (stored === 7 || stored === 1) && label.grams === 7
+    && offer.product_name === title
+    ? 1 : null;
+}
+
 export function offerQuality(offer) {
   const category = categoryKey(observedCategory(offer));
   const price = numeric(offer.price ?? (offer.price_cents != null ? Number(offer.price_cents) / 100 : null));
@@ -100,7 +119,8 @@ export function offerQuality(offer) {
   const reasons = [];
   // Older offers may lack source weight entirely. A single explicit package in
   // a source title can supply the weight, but price alone cannot.
-  const grams = stored ?? label.grams ?? title.grams;
+  const corrected = correctAltitudeRosinWeight(offer, category, stored, label);
+  const grams = corrected ?? stored ?? label.grams ?? title.grams;
   if (offer.package_g != null && (stored === null || stored <= 0 || stored > policy.maxPackageGrams)) {
     reasons.push('invalid_package_weight');
   } else if (grams === null) {
@@ -117,7 +137,7 @@ export function offerQuality(offer) {
   const titleAsPack = category === 'preroll' && counts.length === 1 && title.grams !== null &&
     close(title.grams * counts[0], 0.1);
   const menuEighth = category === 'flower' && [3.5,4].includes(grams) && [3.5,4].includes(title.grams);
-  if (grams > 0 && ((label.grams !== null && !close(label.grams)) ||
+  if (grams > 0 && ((corrected === null && label.grams !== null && !close(label.grams)) ||
       (title.grams !== null && !close(title.grams) && !titleAsPack && !menuEighth))) {
     reasons.push('conflicting_package_weight');
   }

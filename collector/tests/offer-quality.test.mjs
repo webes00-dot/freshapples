@@ -114,3 +114,23 @@ test('Buds format never supplies SKU brand evidence; exact previously identified
   assert.equal(accepted[0].sku_evidence.brand,'scanner:previous');
   assert.equal(assessScannerRows([generic],[{...known[0],offer:{...prior,brand:'Buds'}}]).accepted[0].brand,'Brand not confirmed');
 });
+
+test('reviewed Altitude rosin variants use 1 g without altering raw menu evidence', () => {
+  const original = {
+    store_id:'MICRO-L25-001295-01-AUR', source_method:'dutchie_menu', category:'Concentrates',
+    product_name:'VALLEY FROST LIVE ROSIN - VERIST FIELDS', source_id:'6b301eaa1d35410023de1c4c:7g',
+    package_g:7, price_cents:9500, raw_source:{weight_label:'7g'},
+  };
+  const cured = {...original, product_name:'PRAIRIE TRAILS CURED ROSIN - VERIST FIELDS',
+    source_id:'6b301eaa1d35410023de1c4b:7g',price_cents:8500};
+  const {accepted,held} = assessScannerRows([original,cured]);
+  assert.equal(held.length,0);
+  assert.deepEqual(accepted.map(row => [row.package_g,row.price_cents,row.raw_source.weight_label]),
+    [[1,9500,'7g'],[1,8500,'7g']]);
+  assert.deepEqual(offerQuality(accepted[0]),{grams:1,reasons:[]});
+  for (const other of [{...original,store_id:'other-store'},{...original,source_id:'other-variant'},
+    {...original,product_name:'VALLEY FROST LIVE ROSIN MULTIPACK'}]) {
+    assert.deepEqual(offerQuality(other),{grams:7,reasons:[]});
+  }
+  assert.deepEqual(offerQuality({...original,price_cents:18100}).reasons,['implausible_price_per_gram']);
+});
